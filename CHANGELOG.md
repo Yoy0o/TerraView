@@ -6,7 +6,7 @@
 
 ### 动态特效子路径 `terra-viewer/effects`（2026-12-09）
 
-- **新子路径入口 `terra-viewer/effects`**（`dist/effects.js`，约 58 KB / gzip 18 KB，类型 `dist/types/effects/`）：大屏、园区和城市孪生常用的动态效果。不 import 它的宿主体积不变；它只经 `terra-viewer` 的公共 API 使用 viewer（库构建里是 external），页面上仍只有一份 viewer 和 three。`effectKit(viewer)` 取得每个 viewer 的特效包（随 viewer 释放）：
+- **新子路径入口 `terra-viewer/effects`**（`dist/effects.js`，约 60 KB / gzip 18 KB，类型 `dist/types/effects/`）：大屏、园区和城市孪生常用的动态效果。不 import 它的宿主体积不变；它只经 `terra-viewer` 的公共 API 使用 viewer（库构建里是 external），页面上仍只有一份 viewer 和 three。`effectKit(viewer)` 取得每个 viewer 的特效包（随 viewer 释放）：
   - **扫描** `addScan`：`circle` 扩散圈、`radar` 雷达、`line` 扫描线、`height` 高度扫描。是一个后期效果，按场景深度把每个像素换到扫描中心的东北天坐标系（矩阵在 CPU 上 float64 计算）再着色，地形、3D Tiles、建筑、设备都会被扫到，不改材质；同时最多 16 个。
   - **围墙** `addWall`（电子围栏，`rise` / `flow` / `glow` 三种样式）、**飞线** `addFlyLines`（大圆弧线 + 彗星）、**流光** `addFlowLines`（贴地光段，按米/秒流动）：加法混合、屏幕像素宽度的线，按局部场景区域裁剪，没给高度的点经 `viewer.surfaceHeight` 贴地并随地形变精细更新。
   - **全局泛光** `fx.bloom`（按亮度阈值，与 `viewer.effects` 的选择性发光并存）和 **风格滤镜** `fx.lut`（3D 查找表：`tech` 科技蓝、`night` 夜视、`mono` 黑白，或宿主的 `Data3DTexture`）。关闭时不运行。

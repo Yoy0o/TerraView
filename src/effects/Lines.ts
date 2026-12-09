@@ -102,6 +102,8 @@ abstract class LineLayer<O extends LineStyleOptions> extends EffectLayer {
   private lats: number[] = [];
   private heights = new Float64Array(0);
   private ground = new Float64Array(0);
+  /** The positions changed: sample the ground now (not at the next refresh). */
+  private needsSample = true;
   private needsBuild = true;
 
   protected constructor(host: EffectHost, parent: Object3D, options: O) {
@@ -135,6 +137,13 @@ abstract class LineLayer<O extends LineStyleOptions> extends EffectLayer {
       }
     }
     this.ground = new Float64Array(n).fill(Number.NaN);
+    this.needsSample = true;
+    this.needsBuild = true;
+  }
+
+  /** New colors for the lines (same positions): rebuilt without sampling the ground again. */
+  protected recolor(colors: (index: number) => [number, number, number]): void {
+    this.lines.forEach((l, i) => (l.color = colors(i)));
     this.needsBuild = true;
   }
 
@@ -145,8 +154,15 @@ abstract class LineLayer<O extends LineStyleOptions> extends EffectLayer {
   }
 
   update(dt: number): void {
-    if (this.sampleGround(dt, this.lons, this.lats, this.heights, this.ground, this.needsBuild)) this.needsBuild = true;
-    if (this.needsBuild) this.build();
+    const moved = this.sampleGround(dt, this.lons, this.lats, this.heights, this.ground, this.needsSample);
+    this.needsSample = false;
+    if (moved) this.needsBuild = true;
+    if (this.needsBuild) {
+      this.build();
+      // The ground moved under the lines: a `change` for the host; either way the view draws again.
+      if (moved) this.notify();
+      else this.host.changed();
+    }
     // The pixel ratio can change (window moved to another screen).
     const ratio = this.host.viewer.renderer.getPixelRatio();
     this.uniforms.width.value = this.widthCss * ratio;
@@ -179,7 +195,8 @@ abstract class LineLayer<O extends LineStyleOptions> extends EffectLayer {
       strips.push({ points, along: l.along, color: l.color, phase: l.phase });
     }
     const a = stripArrays(strips);
-    const g = this.mesh.geometry;
+    // A new geometry, the old one disposed (three frees only a geometry's current attributes).
+    const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(a.position, 3));
     g.setAttribute('prev', new BufferAttribute(a.prev, 3));
     g.setAttribute('next', new BufferAttribute(a.next, 3));
@@ -190,6 +207,8 @@ abstract class LineLayer<O extends LineStyleOptions> extends EffectLayer {
     g.computeBoundingSphere();
     // The strip is widened on screen: pad the bounds so culling keeps lines at the edge.
     if (g.boundingSphere) g.boundingSphere.radius += 50;
+    this.mesh.geometry.dispose();
+    this.mesh.geometry = g;
     this.mesh.position.copy(origin);
     this.mesh.updateMatrix();
     this.mesh.updateMatrixWorld();
@@ -240,8 +259,10 @@ export class FlyLineLayer extends LineLayer<FlyLinesOptions> {
 
   /** Created by `EffectKit.addFlyLines`. */
   constructor(host: EffectHost, parent: Object3D, options: FlyLinesOptions) {
+    // Checked before the base class adds the mesh: bad options leave nothing behind.
+    const o = resolveFly(options);
     super(host, parent, options);
-    this.o = resolveFly(options);
+    this.o = o;
     this.mesh.name = this.name || 'tv-effects-fly-lines';
     this.sample();
     this.style();
@@ -256,12 +277,14 @@ export class FlyLineLayer extends LineLayer<FlyLinesOptions> {
   /** Changes some options (the others keep their values); `lines` replaces every line. */
   set(options: Partial<FlyLinesOptions>): void {
     const next = resolveFly({ ...this.options, ...options } as FlyLinesOptions);
-    const reshape = next.lines !== this.o.lines || next.arc !== this.o.arc || next.maxArc !== this.o.maxArc || next.color !== this.o.color;
+    const reshape = next.lines !== this.o.lines || next.arc !== this.o.arc || next.maxArc !== this.o.maxArc;
+    const recolor = next.color !== this.o.color;
     this.o = next;
     if (options.name !== undefined) this.name = options.name;
     if (options.visible !== undefined) this.visible = options.visible;
     if (options.level !== undefined) this.setLevel(options.level);
     if (reshape) this.sample();
+    else if (recolor) this.recolor((i) => linearRgb(next.lines[i].color ?? next.color));
     this.style();
     this.notify();
   }
@@ -338,8 +361,10 @@ export class FlowLineLayer extends LineLayer<FlowLinesOptions> {
 
   /** Created by `EffectKit.addFlowLines`. */
   constructor(host: EffectHost, parent: Object3D, options: FlowLinesOptions) {
+    // Checked before the base class adds the mesh: bad options leave nothing behind.
+    const o = resolveFlow(options);
     super(host, parent, options);
-    this.o = resolveFlow(options);
+    this.o = o;
     this.mesh.name = this.name || 'tv-effects-flow-lines';
     this.sample();
     this.style();
@@ -354,12 +379,14 @@ export class FlowLineLayer extends LineLayer<FlowLinesOptions> {
   /** Changes some options (the others keep their values); `lines` replaces every line. */
   set(options: Partial<FlowLinesOptions>): void {
     const next = resolveFlow({ ...this.options, ...options } as FlowLinesOptions);
-    const reshape = next.lines !== this.o.lines || next.lift !== this.o.lift || next.color !== this.o.color;
+    const reshape = next.lines !== this.o.lines || next.lift !== this.o.lift;
+    const recolor = next.color !== this.o.color;
     this.o = next;
     if (options.name !== undefined) this.name = options.name;
     if (options.visible !== undefined) this.visible = options.visible;
     if (options.level !== undefined) this.setLevel(options.level);
     if (reshape) this.sample();
+    else if (recolor) this.recolor((i) => linearRgb(next.lines[i].color ?? next.color));
     this.style();
     this.notify();
   }
