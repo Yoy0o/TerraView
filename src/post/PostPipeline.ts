@@ -62,7 +62,7 @@ import {
 import { float, mix, mrt, output, positionView, renderOutput, texture, uniform, vec4 } from 'three/tsl';
 import { BlendMode, NodeMaterial, QuadMesh, RenderPipeline, RendererUtils, type WebGPURenderer } from 'three/webgpu';
 import type { TSLNode } from '../core/tsl';
-import { collectAttachments, graphKey, jitterOffset, sampleWeight, sortEffects, type PostStage } from './postMath';
+import { collectAttachments, effectsFrameRate, graphKey, jitterOffset, sampleWeight, sortEffects, type PostStage } from './postMath';
 
 export type { PostStage } from './postMath';
 
@@ -110,6 +110,13 @@ export interface PostEffect {
   readonly active: boolean;
   /** Whether the effect animates on its own while active: the viewer keeps the full frame rate and the view is never still (no supersampling). */
   readonly animating?: boolean;
+  /**
+   * Frames per second the effect needs while active and moving on its own (an animation that looks
+   * smooth at 30 fps need not hold the display rate): while above 0 the view is never still, and a
+   * quiet view runs at least this rate. Takes precedence over `animating` (which asks for the full
+   * rate); 0 or absent with `animating` unset: the effect does not move by itself.
+   */
+  readonly frameRate?: number;
   /** Changes whenever `build` would return a different graph (settings that are not uniforms). */
   readonly graphVersion: number;
   /**
@@ -248,7 +255,12 @@ export class PostPipeline {
 
   /** Whether an active effect animates on its own (the viewer keeps drawing at full rate). */
   get animating(): boolean {
-    return this.list.some((e) => e.active && e.animating === true);
+    return this.list.some((e) => e.active && e.animating === true && e.frameRate === undefined);
+  }
+
+  /** Frames per second the active effects need while the view is quiet (`PostEffect.frameRate`; full rate for `animating`); 0 when none moves. */
+  get frameRate(): number {
+    return effectsFrameRate(this.list);
   }
 
   /** Estimated GPU bytes of the effects' own render targets (the scene target replaces the renderer's own HDR target). */

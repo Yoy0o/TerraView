@@ -132,6 +132,13 @@ export const EXAMPLES: ExampleInfo[] = [
     group: 'scene',
   },
   {
+    id: 'animated-effects',
+    title: '动态特效：扫描、围墙、飞线、流光',
+    summary: '子路径 terra-viewer/effects：扩散 / 雷达 / 扫描线 / 高度扫描、电子围栏、OD 飞线、道路流光，全局泛光与风格滤镜。',
+    guide: 'animated-effects',
+    group: 'scene',
+  },
+  {
     id: 'picking',
     title: '拾取与交互事件',
     summary: '单击、双击、右键、悬停事件，拾取经纬度与高度，贴地高度查询，事件优先级与暂停。',

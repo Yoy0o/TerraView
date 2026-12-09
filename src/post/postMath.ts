@@ -53,6 +53,24 @@ export function graphKey(effects: readonly EffectOrderInfo[], extra = ''): strin
   return effects.map((e) => `${e.name}@${e.graphVersion}[${(e.attachments ?? []).join(',')}]`).join('|') + `#${extra}`;
 }
 
+/** Frame rate asked for by `animating` alone: the display rate (the viewer's highest). */
+export const ANIMATING_FRAME_RATE = 60;
+
+/**
+ * Frames per second a list of effects needs while the view is quiet: the highest `frameRate` of
+ * the active ones, `ANIMATING_FRAME_RATE` for an active effect that only says `animating`, 0 when
+ * nothing moves on its own (the view may become still). Negative or non-finite rates count as 0.
+ */
+export function effectsFrameRate(effects: readonly { readonly active: boolean; readonly animating?: boolean; readonly frameRate?: number }[]): number {
+  let rate = 0;
+  for (const e of effects) {
+    if (!e.active) continue;
+    const r = e.frameRate !== undefined ? e.frameRate : e.animating === true ? ANIMATING_FRAME_RATE : 0;
+    if (Number.isFinite(r) && r > rate) rate = r;
+  }
+  return rate;
+}
+
 // ---------------------------------------------------------------------------
 // Per-object effects
 

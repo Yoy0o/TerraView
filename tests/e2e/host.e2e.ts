@@ -112,8 +112,18 @@ test('host: two viewers from the package, dispose one then the other', async ({ 
   await page.evaluate(() => (document.getElementById('right')!.style.display = ''));
   await framesOf(page, 'right');
 
+  // The effects subpath: the left kit is paused (the view above became still with it), the right
+  // one animates and asks for its frame rate.
+  const fx = await page.evaluate(() => {
+    const win = window as unknown as { leftFx: { layers: unknown[]; paused: boolean }; rightFx: { layers: unknown[]; frameRate: number } };
+    return { left: win.leftFx.layers.length, paused: win.leftFx.paused, right: win.rightFx.layers.length, rate: win.rightFx.frameRate };
+  });
+  expect(fx).toEqual({ left: 3, paused: true, right: 2, rate: 30 });
+
   // Dispose the left viewer: its DOM and container changes go, the right one keeps drawing.
   await page.evaluate(() => (window as unknown as SmokeWindow).left!.dispose());
+  // Its effects kit went with it.
+  expect(await page.evaluate(() => (window as unknown as { leftFx: { layers: unknown[] } }).leftFx.layers.length)).toBe(0);
   await expect(page.locator('#left')).toBeEmpty();
   expect(await page.evaluate(() => document.getElementById('left')!.className)).toBe('map');
   expect(await page.evaluate(() => document.getElementById('left')!.hasAttribute('tabindex'))).toBe(false);

@@ -5,8 +5,10 @@ import { BimEntity } from '../src/indoor/BimEntity';
 import { IndoorManager, type IndoorHost } from '../src/indoor/IndoorManager';
 import { EffectMarks, type EffectSource } from '../src/post/EffectMarks';
 import {
+  ANIMATING_FRAME_RATE,
   BUILTIN_OUTLINES,
   DEFAULT_TRANSITION_MS,
+  effectsFrameRate,
   isFarSideOfEdge,
   TRANSITION_EDGE_RATIO,
   transitionGrid,
@@ -67,6 +69,25 @@ describe('post pipeline rules', () => {
     expect(graphKey([fx('outline', 'display', 0)], 'neutral')).not.toBe(key);
     expect(graphKey(a, 'aces')).not.toBe(key);
     expect(graphKey([fx('glow', 'linear', 0, { attachments: ['normal'] }), fx('outline', 'display', 0)], 'neutral')).not.toBe(key);
+  });
+});
+
+describe('effect frame rates', () => {
+  it('takes the highest rate of the active effects', () => {
+    expect(effectsFrameRate([])).toBe(0);
+    expect(effectsFrameRate([{ active: true }, { active: true, frameRate: 0 }])).toBe(0);
+    expect(effectsFrameRate([{ active: true, frameRate: 30 }, { active: true, frameRate: 20 }])).toBe(30);
+    expect(effectsFrameRate([{ active: false, frameRate: 50 }, { active: true, frameRate: 20 }])).toBe(20);
+  });
+
+  it('gives animating effects the full rate unless they name a rate', () => {
+    expect(effectsFrameRate([{ active: true, animating: true }])).toBe(ANIMATING_FRAME_RATE);
+    expect(effectsFrameRate([{ active: true, animating: true, frameRate: 24 }])).toBe(24);
+    expect(effectsFrameRate([{ active: false, animating: true }])).toBe(0);
+  });
+
+  it('ignores invalid rates', () => {
+    expect(effectsFrameRate([{ active: true, frameRate: Number.NaN }, { active: true, frameRate: -5 }])).toBe(0);
   });
 });
 

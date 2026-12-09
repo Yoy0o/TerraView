@@ -35,6 +35,8 @@ const BUDGETS = [
   // 2026-11-25 (0.2.0 release prep): budgets with more than ~10% headroom tightened to about
   // 110% of the current size (css 8.3 / 2.6, vector 24.8 / 8.1, cluster 6.9 / 2.9, noise 6.8 / 2.8).
   { file: 'terraview.css', raw: 10, gzip: 3.2 },
+  // 2026-12-09: the terra-viewer/effects subpath (scans, walls, lines, bloom, LUT): 57.5 / 17.3.
+  { file: 'effects.js', raw: 64, gzip: 19.5 },
   { file: 'assets/tileMesh.worker', raw: 220, gzip: 115 },
   { file: 'assets/vector.worker', raw: 28, gzip: 9.2 },
   { file: 'assets/clusterTree.worker', raw: 8, gzip: 3.4 },
@@ -76,7 +78,7 @@ try {
   const packed = JSON.parse(run('npm', ['pack', '--json', '--pack-destination', work], root));
   const tarball = join(work, packed[0].filename);
   const files = packed[0].files.map((f) => f.path);
-  const required = ['package.json', 'README.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'dist/terraview.js', 'dist/terraview.css', 'dist/types/index.d.ts'];
+  const required = ['package.json', 'README.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'dist/terraview.js', 'dist/terraview.css', 'dist/types/index.d.ts', 'dist/effects.js', 'dist/types/effects/index.d.ts'];
   for (const path of required) if (!files.includes(path)) fail(`tarball is missing ${path}`);
   for (const worker of ['tileMesh', 'vector', 'clusterTree']) {
     if (!files.some((f) => f.startsWith(`dist/assets/${worker}.worker`) && f.endsWith('.js'))) fail(`tarball is missing the ${worker} worker`);
@@ -89,6 +91,11 @@ try {
   if (/class WebGPURenderer\b|class Object3D\b/.test(entry)) fail('three.js is bundled into dist/terraview.js');
   const exported = pkg.exports?.['.']?.import;
   if (exported !== './dist/terraview.js') fail(`package.json exports["."].import is ${exported}`);
+  // The effects subpath uses the viewer through the package name: one viewer (and one three) per page.
+  const effects = readFileSync(join(root, 'dist', 'effects.js'), 'utf8');
+  if (!/from "terra-viewer"/.test(effects)) fail('dist/effects.js does not import terra-viewer (it must stay external)');
+  if (/class GeoViewer\b|class WebGPURenderer\b|class Object3D\b/.test(effects)) fail('the viewer or three.js is bundled into dist/effects.js');
+  if (pkg.exports?.['./effects']?.import !== './dist/effects.js') fail('package.json exports["./effects"].import is not ./dist/effects.js');
   console.log(`✓ tarball ${packed[0].filename}: ${files.length} files, ${(packed[0].size / 1024).toFixed(0)} kB packed, entry ${(entry.length / 1024).toFixed(0)} kB`);
 
   // Size budgets, measured on dist/ (the same bytes as in the tarball).

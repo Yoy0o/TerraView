@@ -11,7 +11,8 @@
     "rootDir": "src",
     "outDir": "dist/types",
     "types": ["@webgpu/types"],
-    "paths": {}
+    // Sub path entries import the SDK by its package name; the declarations keep that import.
+    "paths": { "terra-viewer": ["./src/index.ts"] }
   },
   "include": ["src"]
 }
