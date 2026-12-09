@@ -17,6 +17,7 @@
 - **新导出 `regionMaskNode`**（高级）：局部场景的共享裁剪遮罩，宿主自己的材质设为 `maskNode` 即按区域裁剪。
 - 构建与检查：库构建改为两个入口（`terraview`、`effects`），`terra-viewer` 在库构建里是 external；`tsconfig.effects.json` 让特效包只能对照发布的声明（`dist/types`）做类型检查；`check:layers` 增加 `effects` 层（不能 import `src/` 的其他目录，只能经 `terra-viewer`）；`check-dts` 比对两个入口；`check:package` 增加 `dist/effects.js` 的体积预算（64 / gzip 19.5 KiB）和"不打包 viewer 与 three"的检查；打包宿主（`scripts/host-fixture`）用上了特效包（左边暂停、右边带泛光和滤镜在动），冒烟测试核对特效包随 viewer 释放，有 GPU 时还核对暂停的特效包不妨碍画面静止（单测 `tests/effects.test.ts` 也覆盖这条规则）。
 - **`typesVersions` 兜底**：`package.json` 增加 `typesVersions`，`moduleResolution: node10`（不读 `exports`）的 TypeScript 宿主也能找到 `terra-viewer/effects` 的类型；`check:package` 在打包宿主上增加一次 `node10` 的类型检查（去掉兜底时这一步失败）。
+- **修复：`moduleResolution: node16` / `nodenext` 的宿主拿到的部分类型是 `any`**（0.2.0 起）：tsc 原样保留源码里不带扩展名的相对 import，这两种解析按 ES 模块规则找不到，事件回调等处的类型变成 `any`（`noImplicitAny` 下报错）。`build:types` 在生成声明后运行 `scripts/fix-dts-extensions.mjs`，把 `dist/types` 里的相对 import 改成 `./x.js` / `./x/index.js`（找不到对应声明时构建失败）；`check:package` 在打包宿主上按 `node16` 做一次连声明文件一起检查的类型检查。
 - 示例 `examples/animated-effects`，使用手册新章节[动态特效](docs/guide/animated-effects.md)，API 参考 §1.16、§3.10。
 
 ### 地球瓦片加载（2026-11-27）
@@ -44,7 +45,6 @@
 
 ### 已知问题
 
-- TypeScript 宿主用 `moduleResolution: node16` / `nodenext` 时，发布的声明里不带扩展名的相对 import（0.2.0 起就是这样）解析不到，事件回调等处的类型变成 `any`（`noImplicitAny` 下报错）；请用 `bundler` 或 `node10`（docs/api.md「接入」表）。修复需要让声明里的相对 import 带 `.js`，待定。
 - `carto-voyager`、`carto-dark` 底图预设和 `carto-labels` 叠加层目前不可用：Carto 已改为要求 API key，不带 key 的请求只返回写着 "API KEY REQUIRED" 的占位图（HTTP 200，所以不会报 `imagery-unreachable`）。在预设更新之前请换用其他底图；处理方式待定（roadmap §9 ISSUE-2）。
 
 ### 发布流程

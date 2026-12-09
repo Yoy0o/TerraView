@@ -6,8 +6,8 @@
  *      three.js is imported, not bundled.
  *      Each output file must stay within its size budget (`BUDGETS` below).
  *   2. Install the tarball into a fresh copy of scripts/host-fixture with the pinned three /
- *      3d-tiles-renderer / Vite versions, then type-check that host (its own `bundler` resolution,
- *      and `node10`, which finds sub path types only through `typesVersions`) and build it.
+ *      3d-tiles-renderer / Vite versions, then type-check that host under each `moduleResolution`
+ *      a host may use (`bundler`, `node10`, `node16`) and build it.
  *
  * Needs network access for step 2 (`--no-host` skips it). Works in a temp folder, removed at the end;
  * `--keep-host <dir>` first copies the built host (its dist/) to <dir>, relative to the repository,
@@ -146,9 +146,12 @@ try {
     run('npx', ['tsc', '--noEmit'], host);
     // Hosts on the older `moduleResolution: node10` ignore `exports`: they find the sub path
     // declarations (terra-viewer/effects) only through `typesVersions` in package.json.
-    // node16 / nodenext is not checked: the emitted declarations use extensionless relative imports,
-    // which that mode does not resolve (known since 0.2.0, see CHANGELOG).
     run('npx', ['tsc', '--noEmit', '--moduleResolution', 'node10'], host);
+    // node16 / nodenext follow ES module rules: relative imports in the declarations must name their
+    // file (scripts/fix-dts-extensions.mjs). With the host's skipLibCheck a miss inside the package
+    // only turns its types into `any`, so this pass checks the declarations too (three's and
+    // 3d-tiles-renderer's pass under node16; under node10 they do not, which is theirs to fix).
+    run('npx', ['tsc', '--noEmit', '--module', 'node16', '--moduleResolution', 'node16', '--skipLibCheck', 'false'], host);
     run('npx', ['vite', 'build'], host);
 
     const built = listFiles(join(host, 'dist'));
