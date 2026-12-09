@@ -13,7 +13,7 @@
  * Limits: Gaussian splats write no depth, so a scan shows on the surface behind them; transparent
  * surfaces (glass) show the scan of what is behind them.
  */
-import { Color, Matrix4, Vector3, Vector4, type ColorRepresentation, type PerspectiveCamera } from 'three';
+import { Color, Matrix4, Vector2, Vector3, Vector4, type ColorRepresentation, type PerspectiveCamera } from 'three';
 import { abs, atan, clamp, dot, float, floor, Fn, If, int, length, Loop, max, min, perspectiveDepthToViewZ, screenUV, select, smoothstep, step, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
 import type { PostEffect, PostFrame, PostInputs } from 'terra-viewer';
 import { cyclePhase, MAX_SCANS, RADAR_FILL, RADAR_RING, RADAR_RING_WIDTH, SCAN_EDGE, SCAN_TYPES, type GeoPoint, type ScanType } from './effectMath';
@@ -51,10 +51,17 @@ export interface ScanOptions extends EffectLayerOptions {
 }
 
 type ResolvedScan = Required<Omit<ScanOptions, keyof EffectLayerOptions | 'width'>> & { width: number | null };
+/** What the host gave (merged over `set` calls), without the options every layer handles itself. */
+type ScanInput = Omit<ScanOptions, keyof EffectLayerOptions>;
+
+function scanInput(o: Partial<ScanOptions>): Partial<ScanInput> {
+  const { name: _name, visible: _visible, level: _level, ...rest } = o;
+  return rest;
+}
 
 const DEFAULT_COLOR = '#38d6ff';
 
-function resolve(o: ScanOptions): ResolvedScan {
+function resolve(o: ScanInput): ResolvedScan {
   if (!SCAN_TYPES.includes(o.type)) throw optionError('ScanOptions.type', `one of ${SCAN_TYPES.join(', ')}`);
   readPoint(o.center, 'ScanOptions.center');
   positive(o.radius, 'ScanOptions.radius');
@@ -86,6 +93,8 @@ const _color = new Color();
 /** A scan (`EffectKit.addScan`). Change it with `set`, remove it with `dispose()`. */
 export class ScanLayer extends EffectLayer {
   readonly kind = 'scan' as const;
+  /** The options as given: a new `type` takes its own defaults for what was never set (radar rings, period). */
+  private input: ScanInput;
   private o: ResolvedScan;
   private readonly lonLat = new Float64Array(2);
   private readonly heights = new Float64Array(1);
@@ -97,7 +106,8 @@ export class ScanLayer extends EffectLayer {
   /** Created by `EffectKit.addScan`. */
   constructor(host: EffectHost, options: ScanOptions) {
     super(host, options);
-    this.o = resolve(options);
+    this.input = scanInput(options) as ScanInput;
+    this.o = resolve(this.input);
     this.readCenter();
     if (options.level) this.setLevel(options.level);
   }
@@ -107,10 +117,15 @@ export class ScanLayer extends EffectLayer {
     return { ...this.o, width: this.o.width ?? undefined, name: this.name, visible: this.visible };
   }
 
-  /** Changes some options (the others keep their values). `type` can change too. */
+  /**
+   * Changes some options (the others keep their values; one set to `undefined` goes back to its
+   * default). `type` can change too: options never given take the new type's defaults.
+   */
   set(options: Partial<ScanOptions>): void {
-    const next = resolve({ ...this.options, ...options } as ScanOptions);
+    const input = { ...this.input, ...scanInput(options) } as ScanInput;
+    const next = resolve(input);
     const moved = next.center !== this.o.center;
+    this.input = input;
     this.o = next;
     if (options.name !== undefined) this.name = options.name;
     if (options.visible !== undefined) this.visible = options.visible;
@@ -195,6 +210,8 @@ export class ScanPass implements PostEffect {
   private readonly count = uniform(0, 'int');
   /** (near, far, 1 / P00, 1 / P11) of the camera. */
   private readonly lens = uniform(new Vector4(1, 2, 1, 1));
+  /** (P20, P21): the projection's off-center terms, set while still supersampling shifts the view. */
+  private readonly shift = uniform(new Vector2());
   private readonly reversed = uniform(1);
   private readonly scratch = new Matrix4();
   private scans: readonly ScanLayer[] = [];
@@ -214,6 +231,8 @@ export class ScanPass implements PostEffect {
     const cam = frame.camera;
     const p = cam.projectionMatrix.elements;
     this.lens.value.set(cam.near, cam.far, 1 / p[0], 1 / p[5]);
+    // Prepared inside the shifted view: the pattern moves with the samples and its edges come out smooth.
+    this.shift.value.set(p[8], p[9]);
     this.reversed.value = (frame.renderer as unknown as { reversedDepthBuffer?: boolean }).reversedDepthBuffer ? 1 : 0;
     const time = this.clock();
     this.scans.forEach((s, i) => s.write(this.slots, i * VEC4_PER_SCAN, cam, time, this.scratch));
@@ -223,11 +242,13 @@ export class ScanPass implements PostEffect {
   build(input: TSLNode, inputs: PostInputs): TSLNode {
     const data: TSLNode = this.data;
     const lens: TSLNode = this.lens;
+    const shift: TSLNode = this.shift;
     return Fn(() => {
       const depth: TSLNode = inputs.sceneDepth.sample(screenUV).x;
       const sky: TSLNode = select(this.reversed.greaterThan(0.5), depth.lessThanEqual(0), depth.greaterThanEqual(1));
       const z: TSLNode = perspectiveDepthToViewZ(depth, lens.x, lens.y);
-      const ndc: TSLNode = vec2(screenUV.x.mul(2).sub(1), float(1).sub(screenUV.y.mul(2)));
+      // clip.x = P00·x + P20·z with w = −z, so x = (ndc.x + P20)·(−z) / P00 (same for y).
+      const ndc: TSLNode = vec2(screenUV.x.mul(2).sub(1), float(1).sub(screenUV.y.mul(2))).add(shift);
       const view: TSLNode = vec4(ndc.x.mul(z.negate()).mul(lens.z), ndc.y.mul(z.negate()).mul(lens.w), z, 1);
       const sum: TSLNode = vec3(0).toVar();
       Loop({ start: int(0), end: this.count }, ({ i }: { i: TSLNode }) => {

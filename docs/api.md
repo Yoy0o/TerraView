@@ -406,7 +406,7 @@ await cache.clear();
 
 ### 1.16 动态特效（`terra-viewer/effects`）
 
-扫描、围墙、飞线、流光、全局泛光和风格滤镜在子路径入口 `terra-viewer/effects`（`dist/effects.js`，约 58 KB / gzip 18 KB；类型在 `dist/types/effects/`）。不 import 它的宿主不增加体积。它只经 `terra-viewer` 的公共 API 使用 viewer（库构建里 `terra-viewer` 和 three 都是 external），所以页面上只有一份 viewer 和 three；用法见使用手册[动态特效](guide/animated-effects.md)。
+扫描、围墙、飞线、流光、全局泛光和风格滤镜在子路径入口 `terra-viewer/effects`（`dist/effects.js`，约 60 KB / gzip 18 KB；类型在 `dist/types/effects/`）。不 import 它的宿主不增加体积。它只经 `terra-viewer` 的公共 API 使用 viewer（库构建里 `terra-viewer` 和 three 都是 external），所以页面上只有一份 viewer 和 three；用法见使用手册[动态特效](guide/animated-effects.md)。
 
 ```ts
 import { effectKit } from 'terra-viewer/effects';
@@ -430,13 +430,13 @@ fx.lut.set({ table: 'tech' });
 | `time`、`paused`、`frameRate` | 特效包的时钟（秒，所有动画相位由它算出，可设）；暂停全部动画；在动时要求的帧率，10–60，默认 30 |
 | `root` | `viewer.scene` 里放围墙和线的组 |
 
-各图层（`EffectLayer`）共有：`id`、`kind`、`name`、`visible`、`shown`（可见且所在层级显示它）、`animated`、`options`、`set(options)`（合并，其余不变）、`level` / `setLevel(LevelBindingOptions | null)`（经 `viewer.indoor.bindings` 绑到层级，同 `addSplats({ level })`）、`events`（`change`）、`dispose()`。选项不合法时抛 `TerraViewError`（`option-invalid`，`details.option` 是选项路径）。
+各图层（`EffectLayer`）共有：`id`、`kind`、`name`、`visible`、`shown`（可见且所在层级显示它）、`animated`、`options`、`set(options)`（合并，其余不变；设为 `undefined` 的恢复默认值；扫描换 `type` 时，从没给过的选项取新类型的默认值，如雷达的 `period` 4、`rings` 4）、`level` / `setLevel(LevelBindingOptions | null)`（经 `viewer.indoor.bindings` 绑到层级，同 `addSplats({ level })`）、`events`（`change`）、`dispose()`。选项不合法时抛 `TerraViewError`（`option-invalid`，`details.option` 是选项路径）。
 
 | 方面 | 规则 |
 | --- | --- |
 | 扫描怎么画 | 一个 `linear` 阶段的后期效果（`order` -75，局部场景压暗之后、体积云和发光之前）：按场景深度还原每个像素的观察坐标，乘每个扫描的"观察 → 扫描东北天"矩阵（CPU 上 float64 计算，ECEF 大数不进 GPU），按类型算亮度后加到画面上。不改材质，地形、3D Tiles、建筑、设备都被扫到；天空不画。高斯泼溅不写深度，扫描落在它背后的表面上；透明表面上是它背后表面的扫描 |
 | 围墙与线 | `viewer.scene` 里的网格，加法混合、不写深度、与场景深度比较，按 `regionMaskNode()` 裁剪到局部场景区域。线是屏幕空间的条带（宽度按像素，越过相机的线先截到近平面）。不进拾取缓冲，点击穿过它们 |
-| 贴地 | 没给高度的点用 `viewer.surfaceHeight`；墙每 15 m、流光每 20 m 一个采样点，飞线只取两端的地面再插值。结果不可靠时 0.4 s 后重取，可靠后每 2 s 复查一次（地形变精细），变化超过 0.3 m 才重建网格 |
+| 贴地 | 没给高度的点用 `viewer.surfaceHeight`；墙每 15 m、流光每 20 m 一个采样点，飞线只取两端的地面再插值。结果不可靠时 0.4 s 后重取，可靠后每 2 s 复查一次（地形变精细），变化超过 0.3 m 才重建网格（换一份新几何、释放旧的），并发 `change` 事件、重画一帧 |
 | 动画 | 相位在 CPU 上按 `cyclePhase(time, period)` 算好（流光的位移按 `speed × time` 对 `spacing` 取模），着色器看不到大的时间值 |
 | 帧率 | 有可见的、在动的图层且没暂停时，特效包作为扩展声明 `frameRate`（默认 30），画面不进入静止，安静时也按这个帧率画；暂停、只有静止的图层或全部隐藏时撤销，画面照常静止并超采样（§1.8） |
 | 泛光与滤镜 | 泛光是 `linear` 阶段（`order` 90）的 three `BloomNode`，对超过 `threshold` 的线性亮度起作用（不同于 `viewer.effects` 的选择性发光）；风格滤镜是 `display` 阶段（`order` 10，调色之后、描边之前）的 `Lut3DNode`。关闭时都不运行；泛光的显存（半分辨率的亮部图和 5 级模糊）计入 `viewer.memory.framebuffers` |

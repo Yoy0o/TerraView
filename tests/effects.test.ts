@@ -203,6 +203,10 @@ interface FakeViewer {
   effects: PostEffect[];
   extensions: ViewerExtension[];
   shown: { value: boolean };
+  /** Height `surfaceHeight` answers, meters. */
+  ground: { value: number };
+  /** `surfaceHeight` calls so far. */
+  queries: () => number;
   renders: () => number;
 }
 
@@ -211,7 +215,9 @@ function fakeViewer(): FakeViewer {
   const extensions: ViewerExtension[] = [];
   const bound = new Map<object, { options: unknown; onChange?: () => void }>();
   const shown = { value: true };
+  const ground = { value: 50 };
   let renders = 0;
+  let queries = 0;
   const viewer = {
     scene: new Scene(),
     ellipsoid: Ellipsoid.WGS84,
@@ -226,7 +232,10 @@ function fakeViewer(): FakeViewer {
       if (i >= 0) extensions.splice(i, 1);
     },
     requestRender: () => renders++,
-    surfaceHeight: () => ({ height: 50, reliable: true, source: 'terrain' }),
+    surfaceHeight: () => {
+      queries++;
+      return { height: ground.value, reliable: true, source: 'terrain' };
+    },
     indoor: {
       bindings: {
         bind: (content: object, options: unknown, hooks: { onChange?: () => void }) => bound.set(content, { options, onChange: hooks.onChange }),
@@ -238,7 +247,7 @@ function fakeViewer(): FakeViewer {
       },
     },
   };
-  return { viewer: viewer as unknown as GeoViewer, effects, extensions, shown, renders: () => renders };
+  return { viewer: viewer as unknown as GeoViewer, effects, extensions, shown, ground, queries: () => queries, renders: () => renders };
 }
 
 describe('effect kit', () => {
@@ -377,8 +386,74 @@ describe('effect kit', () => {
     expect(code(() => kit.addScan({ type: 'circle', center: [0, 0], radius: -1 }))).toBe('option-invalid');
     expect(code(() => kit.addWall({ positions: [[0, 0]] }))).toBe('option-invalid');
     expect(code(() => kit.addFlowLines({ lines: [{ positions: [[0, 0]] }] }))).toBe('option-invalid');
+    expect(code(() => kit.addFlyLines({ lines: [{ from: [0, 0], to: [0, 95] }] }))).toBe('option-invalid');
     expect(code(() => kit.lut.set({ table: 'sepia' as never }))).toBe('option-invalid');
     expect(code(() => kit.bloom.set({ strength: -1 }))).toBe('option-invalid');
     expect(kit.layers.length).toBe(0);
+    // Nothing half-built is left in the scene.
+    expect(kit.root.children.length).toBe(0);
+  });
+
+  it('gives a scan whose type changes the new type\'s defaults for what was never set', () => {
+    const kit = effectKit(fakeViewer().viewer);
+    const radar = kit.addScan({ type: 'radar', center: [116.39, 39.9], radius: 300 });
+    expect(radar.options).toMatchObject({ period: 4, rings: 4 });
+    radar.set({ type: 'circle' });
+    expect(radar.options).toMatchObject({ type: 'circle', period: 3, rings: 1 });
+    const given = kit.addScan({ type: 'radar', center: [116.39, 39.9], radius: 300, rings: 2, period: 6 });
+    given.set({ type: 'circle' });
+    expect(given.options).toMatchObject({ period: 6, rings: 2 });
+    given.set({ period: undefined });
+    expect(given.options.period).toBe(3);
+  });
+
+  it('rebuilds walls and lines on a new geometry and frees the old one', () => {
+    const f = fakeViewer();
+    const kit = effectKit(f.viewer);
+    const ext = f.extensions[0];
+    const wall = kit.addWall({ positions: [[116.39, 39.9], [116.391, 39.9]] });
+    const flow = kit.addFlowLines({ lines: [{ positions: [[116.39, 39.9], [116.392, 39.9]] }] });
+    ext.update!(0.016);
+    const freed: string[] = [];
+    const oldWall = wall.mesh.geometry;
+    const oldFlow = flow.mesh.geometry;
+    oldWall.addEventListener('dispose', () => freed.push('wall'));
+    oldFlow.addEventListener('dispose', () => freed.push('flow'));
+    // Finer terrain loads: the ground moves by 5 m, seen at the next sampling (every 2 s).
+    f.ground.value = 55;
+    expect(ext.update!(2.1)).toBe(true);
+    expect(freed.sort()).toEqual(['flow', 'wall']);
+    expect(wall.mesh.geometry).not.toBe(oldWall);
+    expect(flow.mesh.geometry).not.toBe(oldFlow);
+    expect(Ellipsoid.WGS84.cartesianToCartographic(wall.mesh.position)!.height).toBeCloseTo(55, 3);
+  });
+
+  it('recolors lines without sampling the ground again', () => {
+    const f = fakeViewer();
+    const kit = effectKit(f.viewer);
+    const ext = f.extensions[0];
+    const flow = kit.addFlowLines({ lines: [{ positions: [[116.39, 39.9], [116.392, 39.9]] }], color: '#ffffff' });
+    ext.update!(0.016);
+    const queries = f.queries();
+    flow.set({ color: '#ff0000' });
+    ext.update!(0.016);
+    expect(f.queries()).toBe(queries);
+    const color = flow.mesh.geometry.getAttribute('color');
+    expect([color.getX(0), color.getY(0), color.getZ(0)]).toEqual([1, 0, 0]);
+  });
+
+  it('follows the shifted view of still supersampling in the scan pass', () => {
+    const f = fakeViewer();
+    const kit = effectKit(f.viewer);
+    const pass = f.effects.find((e) => e.name === 'tv-effects-scans')!;
+    kit.addScan({ type: 'circle', center: [116.39, 39.9], radius: 300 });
+    f.extensions[0].update!(0.016);
+    const camera = new PerspectiveCamera(50, 2, 1, 1000);
+    camera.setViewOffset(200, 100, 0.25, -0.5, 200, 100);
+    const p = camera.projectionMatrix.elements;
+    expect(p[8]).not.toBe(0);
+    pass.prepare!({ renderer: {}, camera, width: 200, height: 100 } as never);
+    const shift = (pass as unknown as { shift: { value: { x: number; y: number } } }).shift.value;
+    expect([shift.x, shift.y]).toEqual([p[8], p[9]]);
   });
 });

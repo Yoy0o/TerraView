@@ -110,8 +110,14 @@ export class WallLayer extends EffectLayer {
 
   update(dt: number): void {
     const p = this.path;
-    if (this.sampleGround(dt, p.lon, p.lat, this.heights, this.ground, this.needsBuild)) this.needsBuild = true;
-    if (this.needsBuild) this.build();
+    const moved = this.sampleGround(dt, p.lon, p.lat, this.heights, this.ground, this.needsBuild);
+    if (moved) this.needsBuild = true;
+    if (this.needsBuild) {
+      this.build();
+      // The ground moved under the wall: a `change` for the host; either way the view draws again.
+      if (moved) this.notify();
+      else this.host.changed();
+    }
     this.uniforms.params.value.y = cyclePhase(this.host.time, this.o.period);
   }
 
@@ -157,11 +163,15 @@ export class WallLayer extends EffectLayer {
     const bottom = toLocal(viewer.ellipsoid, p.lon, p.lat, foot, 0, origin);
     const top = toLocal(viewer.ellipsoid, p.lon, p.lat, foot, this.o.height, origin, origin);
     const arrays = wallArrays(bottom, top, p.along);
-    const g = this.mesh.geometry;
+    // A new geometry, the old one disposed: three frees the GPU buffers of a geometry's current
+    // attributes only, so attributes replaced on a live geometry would stay allocated.
+    const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(arrays.position, 3));
     g.setAttribute('uv', new BufferAttribute(arrays.uv, 2));
     g.setIndex(new BufferAttribute(arrays.index, 1));
     g.computeBoundingSphere();
+    this.mesh.geometry.dispose();
+    this.mesh.geometry = g;
     this.mesh.position.copy(origin);
     this.mesh.updateMatrix();
     this.mesh.updateMatrixWorld();

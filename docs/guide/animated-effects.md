@@ -11,7 +11,7 @@
 | 全局泛光 | `fx.bloom` | 超过亮度阈值的部分都带光晕：扫描、围墙、飞线、灯光 |
 | 风格滤镜 | `fx.lut` | 3D 查找表：科技蓝、夜视、黑白三种预设，或自己的 `.cube` 表 |
 
-子路径是单独的入口：不 import 它的应用不增加体积（它约 58 KB，gzip 18 KB）。它只用 `terra-viewer` 的公共 API，打包后 `terra-viewer` 和 three 都只有一份。
+子路径是单独的入口：不 import 它的应用不增加体积（它约 60 KB，gzip 18 KB）。它只用 `terra-viewer` 的公共 API，打包后 `terra-viewer` 和 three 都只有一份。
 
 ```ts
 import { effectKit } from 'terra-viewer/effects';
@@ -38,7 +38,7 @@ const ripple = fx.addScan({
   period: 3,                 // 一个周期的秒数，0 表示静止
   rings: 2,                  // circle：同时几圈；radar：几道距离环
 });
-ripple.set({ type: 'radar', period: 4 }); // 之后可以改任何选项，类型也能换
+ripple.set({ type: 'radar', period: 4 }); // 之后可以改任何选项，类型也能换；没给过的选项取新类型的默认值
 ```
 
 | 类型 | 画面 | 专有选项 |

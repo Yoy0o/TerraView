@@ -9,7 +9,7 @@
  * fx.addScan({ type: 'radar', center: [116.39, 39.99], radius: 800 });
  * ```
  *
- * See docs/api.md §6 and the guide chapter "Animated effects".
+ * See docs/api.md §1.16 / §3.10 and the guide chapter "Animated effects" (docs/guide/animated-effects.md).
  */
 export { effectKit, EffectKit } from './EffectKit';
 export type { AnyEffectLayer } from './EffectKit';
