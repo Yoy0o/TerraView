@@ -4,6 +4,20 @@
 
 ## [未发布]
 
+### 动态特效子路径 `terra-viewer/effects`（2026-12-09）
+
+- **新子路径入口 `terra-viewer/effects`**（`dist/effects.js`，约 58 KB / gzip 18 KB，类型 `dist/types/effects/`）：大屏、园区和城市孪生常用的动态效果。不 import 它的宿主体积不变；它只经 `terra-viewer` 的公共 API 使用 viewer（库构建里是 external），页面上仍只有一份 viewer 和 three。`effectKit(viewer)` 取得每个 viewer 的特效包（随 viewer 释放）：
+  - **扫描** `addScan`：`circle` 扩散圈、`radar` 雷达、`line` 扫描线、`height` 高度扫描。是一个后期效果，按场景深度把每个像素换到扫描中心的东北天坐标系（矩阵在 CPU 上 float64 计算）再着色，地形、3D Tiles、建筑、设备都会被扫到，不改材质；同时最多 16 个。
+  - **围墙** `addWall`（电子围栏，`rise` / `flow` / `glow` 三种样式）、**飞线** `addFlyLines`（大圆弧线 + 彗星）、**流光** `addFlowLines`（贴地光段，按米/秒流动）：加法混合、屏幕像素宽度的线，按局部场景区域裁剪，没给高度的点经 `viewer.surfaceHeight` 贴地并随地形变精细更新。
+  - **全局泛光** `fx.bloom`（按亮度阈值，与 `viewer.effects` 的选择性发光并存）和 **风格滤镜** `fx.lut`（3D 查找表：`tech` 科技蓝、`night` 夜视、`mono` 黑白，或宿主的 `Data3DTexture`）。关闭时不运行。
+  - 图层共有 `visible`、`set`、`dispose`、`change` 事件和 `level`（经 `viewer.indoor.bindings` 绑到层级）；选项不合法时抛 `TerraViewError`（`option-invalid`）。
+  - 帧率：有在动的图层时按 `fx.frameRate`（默认 30，10–60）刷新而不是全帧率；`fx.paused` 后画面照常静止并超采样。
+- **扩展接口**（高级）：`viewer.addExtension(ext)` / `removeExtension(ext)`，新类型 `ViewerExtension`（`update(dt)` 每次帧更新时调用、`frameRate` 声明在动时需要的帧率、`dispose()` 随 viewer 释放）。
+- **`PostEffect.frameRate`**（高级）：后期效果在动时需要的帧率，优先于 `animating`（全帧率）。帧循环在安静时取所有效果、扩展、云层要求的最大帧率（原来效果只能要求全帧率）。
+- **新导出 `regionMaskNode`**（高级）：局部场景的共享裁剪遮罩，宿主自己的材质设为 `maskNode` 即按区域裁剪。
+- 构建与检查：库构建改为两个入口（`terraview`、`effects`），`terra-viewer` 在库构建里是 external；`tsconfig.effects.json` 让特效包只能对照发布的声明（`dist/types`）做类型检查；`check:layers` 增加 `effects` 层（不能 import `src/` 的其他目录，只能经 `terra-viewer`）；`check-dts` 比对两个入口；`check:package` 增加 `dist/effects.js` 的体积预算（64 / gzip 19.5 KiB）和"不打包 viewer 与 three"的检查；打包宿主（`scripts/host-fixture`）用上了特效包（左边暂停、右边带泛光和滤镜在动），冒烟测试核对特效包随 viewer 释放，有 GPU 时还核对暂停的特效包不妨碍画面静止（单测 `tests/effects.test.ts` 也覆盖这条规则）。
+- 示例 `examples/animated-effects`，使用手册新章节[动态特效](docs/guide/animated-effects.md)，API 参考 §1.16、§3.10。
+
 ### 地球瓦片加载（2026-11-27）
 
 - **瓦片持久缓存**（C5）：新选项 `persistentCache`（`GlobeOptions` / `GeoViewer.create`，**默认关闭**，`true` 或 `{ maxBytes, maxAgeDays, imagery, terrain, name }`）把下载过的影像、栅格叠加层和地形文件存进本机 IndexedDB，跨天和断网时不再下载；超过上限先删最久没用过的，超过有效期重新下载。运行时 `viewer.globe.setPersistentCache(...)`，用量和清理 `viewer.globe.persistentCache.usage()` / `clear()`。新导出类型 `PersistentCacheOptions`、`PersistentTileCache`、`TileStoreUsage`。缓存命中不占按域名的连接名额；空闲预取在缓存开启时写进缓存。演示应用：`?tileCache=1`、面板"瓦片缓存"。见 docs/api.md §1.15。

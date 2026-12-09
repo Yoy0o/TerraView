@@ -2,6 +2,7 @@
 // package, with two viewers that do not fill the window.
 import 'terra-viewer/style.css';
 import { AWS_TERRARIUM, COLOR_GRADING_PRESETS, GeoViewer, IMAGERY_PRESETS, type BuildingDoc, type GeoViewerOptions } from 'terra-viewer';
+import { effectKit } from 'terra-viewer/effects';
 
 async function start(id: string, view: GeoViewerOptions['initialView']): Promise<GeoViewer> {
   return GeoViewer.create({
@@ -30,6 +31,19 @@ left.addPoints({
   rules: [{ when: { status: 'alarm' }, style: { style: 'pulse', color: '#ff4d4f' } }],
 });
 
+// The effects subpath (packed separately, the viewer stays one copy). Left: paused, so the view
+// still becomes still and supersamples (tests/e2e/host.e2e.ts); right: animated, with bloom and a LUT.
+const leftFx = effectKit(left);
+leftFx.addScan({ type: 'circle', center: [116.3972, 39.9163], radius: 600 });
+leftFx.addWall({ positions: [[116.393, 39.912], [116.401, 39.912], [116.401, 39.92], [116.393, 39.92]], closed: true, height: 30 });
+leftFx.addFlyLines({ lines: [{ from: [116.3972, 39.9163], to: [116.4074, 39.9042] }] });
+leftFx.paused = true;
+const rightFx = effectKit(right);
+rightFx.addScan({ type: 'radar', center: [116.3975, 39.999], radius: 120 });
+rightFx.addFlowLines({ lines: [{ positions: [[116.3965, 39.9985], [116.3985, 39.9995]] }] });
+rightFx.bloom.set({ enabled: true });
+rightFx.lut.set({ table: 'tech', intensity: 0.5 });
+
 const doc = (await (await fetch('/sample-office.building.json')).json()) as BuildingDoc;
 const building = right.indoor.add(doc);
 void right.indoor.enter(building);
@@ -42,4 +56,4 @@ for (const [name, viewer] of [['left', left], ['right', right]] as const) {
   viewer.events.on('error', ({ source, error }) => hostEvents.errors.push(`${name} ${source}: ${error.message}`));
 }
 
-Object.assign(window, { left, right, hostEvents });
+Object.assign(window, { left, right, hostEvents, leftFx, rightFx });

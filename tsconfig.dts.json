@@ -10,7 +10,9 @@
     "types": ["@webgpu/types"],
     "strict": true,
     "skipLibCheck": false,
-    "noEmit": true
+    "noEmit": true,
+    // As a host resolves the package: its sub path declarations import the entry's.
+    "paths": { "terra-viewer": ["./dist/types/index.d.ts"] }
   },
-  "files": ["dist/types/index.d.ts"]
+  "files": ["dist/types/index.d.ts", "dist/types/effects/index.d.ts"]
 }

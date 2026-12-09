@@ -13,6 +13,11 @@
  *   node scripts/check-layers.mjs --types    count type-only imports too (stricter, for audits;
  *                                            the cycles in ACCEPTED_TYPE_CYCLES are let through)
  *
+ * Sub path entries (`SUBPATH_ENTRIES`, e.g. `terra-viewer/effects` in src/effects/) sit above
+ * everything: they reach the SDK only through its package name ('terra-viewer', the public
+ * entry, external in their build), never by a relative import into another directory; nothing
+ * else may import them or the package name.
+ *
  * The allowed directions are the table below (AGENTS.md §2 explains the layers).
  * A directory may always import itself and anything listed for it; `index.ts` may
  * import everything. Adding an edge here is a design decision: say why in the commit.
@@ -55,7 +60,14 @@ const ALLOWED = {
   local: ['core', 'region', 'post', 'globe', 'tiles3d'],
   // The viewer assembles everything.
   viewer: ['core', 'atmosphere', 'region', 'lighting', 'post', 'clouds', 'globe', 'tiles3d', 'vector', 'markers', 'splats', 'indoor', 'local'],
+  // Sub path entry `terra-viewer/effects`: the SDK through 'terra-viewer' only.
+  effects: [],
 };
+
+/** Directories that are package entries of their own (`terra-viewer/<name>`), built on the public entry. */
+const SUBPATH_ENTRIES = ['effects'];
+/** The package name: sub path entries import the SDK by it; inside the SDK it would import the package itself. */
+const PACKAGE_NAME = 'terra-viewer';
 
 /**
  * Type-only file cycles kept on purpose (`--types` reports any other; a runtime cycle is
@@ -85,6 +97,9 @@ function layerOf(file) {
   return parts.length > 1 ? parts[0] : '';
 }
 
+/** Files that import the package by name: `[{ file, line }]`. */
+const packageImports = [];
+
 function resolveImport(from, spec) {
   if (!spec.startsWith('.')) return null; // packages: three, 3d-tiles-renderer, …
   const base = resolve(dirname(from), spec);
@@ -104,6 +119,7 @@ function runtimeImports(file) {
   const sf = ts.createSourceFile(file, text, ts.ScriptTarget.ES2022, true);
   const out = [];
   const add = (node, spec) => {
+    if (spec === PACKAGE_NAME || spec.startsWith(`${PACKAGE_NAME}/`)) packageImports.push({ file, line: sf.getLineAndCharacterOfPosition(node.getStart()).line + 1, spec });
     const target = resolveImport(file, spec);
     if (target === undefined) {
       unresolved.push(`${rel(root, file)}: ${spec}`);
@@ -174,13 +190,25 @@ for (const [file, imports] of graph) {
   }
   for (const { target, line } of imports) {
     const to = layerOf(target);
-    if (from === to || from === '') continue;
+    if (from === to) continue;
+    // The entry (src/index.ts) may import any directory but a sub path entry's.
+    if (from === '') {
+      if (SUBPATH_ENTRIES.includes(to)) errors.push(`${rel(root, file)}:${line} imports ${rel(root, target)} (sub path entry '${to}' is not part of the main entry)`);
+      continue;
+    }
     const key = `${from} → ${to}`;
     crossEdges.set(key, (crossEdges.get(key) ?? 0) + 1);
     if (to === '' || !ALLOWED[from].includes(to)) {
       errors.push(`${rel(root, file)}:${line} imports ${rel(root, target)} (${key} is not allowed)`);
     }
   }
+}
+
+// 1b. The package name: only sub path entries import it, and only the main entry ('terra-viewer').
+for (const { file, line, spec } of packageImports) {
+  const from = layerOf(file);
+  if (!SUBPATH_ENTRIES.includes(from)) errors.push(`${rel(root, file)}:${line} imports '${spec}' (only sub path entries import the SDK by its package name)`);
+  else if (spec !== PACKAGE_NAME) errors.push(`${rel(root, file)}:${line} imports '${spec}' (sub path entries use the main entry only)`);
 }
 
 // 2. File cycles (Tarjan's strongly connected components).

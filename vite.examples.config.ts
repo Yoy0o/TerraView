@@ -27,6 +27,7 @@ export default defineConfig({
   resolve: {
     alias: [
       { find: /^terra-viewer\/style\.css$/, replacement: fromRoot('./src/style.css') },
+      { find: /^terra-viewer\/effects$/, replacement: fromRoot('./src/effects/index.ts') },
       { find: /^terra-viewer$/, replacement: fromRoot('./src/index.ts') },
     ],
   },

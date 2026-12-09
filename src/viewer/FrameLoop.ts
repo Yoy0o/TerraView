@@ -43,7 +43,7 @@ import type { PickBuffer } from './PickBuffer';
 import type { SurfaceHeightQuery } from './SurfaceHeight';
 import type { ViewerEnvironment } from './ViewerEnvironment';
 import type { ViewerLayers } from './ViewerLayers';
-import type { FrameStats, RendererInfo, ViewerEvents } from './viewerTypes';
+import type { FrameStats, RendererInfo, ViewerEvents, ViewerExtension } from './viewerTypes';
 import { enteredBuilding, type ViewerState } from './viewerState';
 
 /** What the frame loop updates and draws: every part of its viewer. */
@@ -84,6 +84,8 @@ export interface FrameHost {
   readonly surface: SurfaceHeightQuery;
   readonly environment: ViewerEnvironment;
   readonly layers: ViewerLayers;
+  /** `viewer.addExtension`: updated after the levels and layers, before drawing. */
+  readonly extensions: readonly ViewerExtension[];
   requestRender(): void;
   wake(): void;
   /** Hides the buildings outside a local scene that hides its surroundings. */
@@ -213,20 +215,26 @@ export class FrameLoop {
     return changed;
   }
 
-  /** Frames per second that what still moves on its own needs while quiet: simulated time, cloud drift. */
+  /** Frames per second that what still moves on its own needs while quiet: simulated time, effects and extensions, cloud drift. */
   private idleFloorRate(): number {
     // Motion started from code since the last frame (flyTo, zoomBy, playAnimation...) shows at once.
-    if (this.viewer.state.timeMultiplier !== 0 || this.viewer.controller.inMotion || this.viewer.postProcessing.animating) return MAX_IDLE_FRAME_RATE;
-    let rate = 0;
+    if (this.viewer.state.timeMultiplier !== 0 || this.viewer.controller.inMotion) return MAX_IDLE_FRAME_RATE;
+    // Effects and extensions that move on their own ask for their rate (an `animating` effect: the full rate).
+    let rate = this.viewer.postProcessing.frameRate;
+    for (const extension of this.viewer.extensions) {
+      const r = extension.frameRate ?? 0;
+      if (Number.isFinite(r) && r > rate) rate = r;
+    }
+    if (rate >= MAX_IDLE_FRAME_RATE) return MAX_IDLE_FRAME_RATE;
     if (this.viewer.clouds.mesh.visible) {
       const o = this.viewer.clouds.getOptions();
-      rate = cloudFrameRate({
+      rate = Math.max(rate, cloudFrameRate({
         speedDegPerSec: o.speed,
         layerRadius: this.viewer.ellipsoid.radii.x + o.height,
         distance: this.viewer.state.cameraCarto.height - o.height,
         fovDeg: this.viewer.camera.fov,
         viewportHeight: this.viewer.container.clientHeight,
-      });
+      }));
     }
     if (this.viewer.volumetricClouds.visible) {
       // The wind moves the volumetric clouds (0 m/s: they hold still and the view can be still).
@@ -297,6 +305,7 @@ export class FrameLoop {
     const bare = this.viewer.state.indoorBackdrop && building !== null && !this.viewer.state.showGlobe && !this.viewer.tilesets.some((l) => l.active);
     if (this.viewer.backdrop.update(bare ? building : null, dt)) this.viewer.requestRender();
     this.viewer.interaction.update();
+    for (const extension of this.viewer.extensions) if (extension.update?.(dt)) this.viewer.requestRender();
     if (this.viewer.labels.update(this.viewer.camera, this.viewer.container.clientWidth, this.viewer.container.clientHeight, dt)) this.viewer.requestRender();
     // Changes nothing reported: fades and morphs in progress, and what `pictureChanged` compares.
     const globeAnimating = this.viewer.state.showGlobe && !this.viewer.globe.freeze && this.viewer.globe.animating;
