@@ -31,6 +31,7 @@
 | --- | --- | --- | --- |
 | 地球瓦片调度（借鉴 CesiumJS） | 2026-11-05 | 选择记忆、不丢细节守卫、象限填充、兄弟预建、地形渐变、影像合并揭示、HTTP/1.1 限流、空闲预取 | [tile-loading.md](tile-loading.md) |
 | 地球瓦片进阶（progress-log C 组小项） | 2026-11-27 | 地形下载按域名限流、放大时象限填充、淡入由糊到清、瓦片边界法线、持久缓存（宿主开启）；上传预算评估后不改 | [tile-loading.md](tile-loading.md) |
+| 插入项：动态特效第一批（progress-log B14） | 2026-12-09 | 子路径 `terra-viewer/effects`：扫描（圆 / 雷达 / 线 / 高度，后期 pass）、围墙、飞线、流光、全局泛光、LUT；扩展接口 `ViewerExtension` 与按需帧率（`PostEffect.frameRate`） | [api.md](../api.md) §1.16 |
 | 点位标注 | 2026-11-06 | 8 种顶牌样式、属性规则、层级聚合树、网格避让、`dense` 模式 | [markers.md](markers.md) |
 | M0 升级 r187 与材质实例 | 2026-11-06 | three 0.187.0、3d-tiles-renderer 0.5.4；瓦片材质改 `NodeMaterialInstance` | §3 M0 |
 | M1.1 层级控制策略化 | 2026-11-06 | `LevelControl` 注册表，内置 building / floor / placement | §3 M1.1 |

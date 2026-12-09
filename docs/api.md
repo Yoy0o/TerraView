@@ -18,7 +18,7 @@ const viewer = await GeoViewer.create({
 
 | 事项 | 说明 |
 | --- | --- |
-| 包入口 | `terra-viewer`（ES 模块，`dist/terraview.js`，类型在 `dist/types/`）；`terra-viewer/style.css` |
+| 包入口 | `terra-viewer`（ES 模块，`dist/terraview.js`，类型在 `dist/types/`）；`terra-viewer/style.css`；子路径 `terra-viewer/effects`（动态特效，§1.16，不用不占体积） |
 | peer 依赖 | `three` 0.187.x、`3d-tiles-renderer` 0.5.x，由宿主安装，不打进包。TypeScript 宿主另装 `@types/three@0.187.0` |
 | 浏览器 | WebGPU（Chrome / Edge 113+），没有时自动回退 WebGL 2；`forceWebGL: true` 强制 WebGL 2 |
 | 打包工具 | Worker 是 `dist/assets/*.worker-*.js`，用 `new URL(..., import.meta.url)` 引用。Vite 8（开发与构建）已实测；webpack 5（style-loader / css-loader）已实测：构建、运行，以及 Draco、KTX2、meshopt 模型的实际解码（不用设解码器路径） |
@@ -146,7 +146,8 @@ viewer.events.on('idle', () => {
 | 分几帧做完的工作 | 点位顶牌每帧最多建 200 个、顶牌放置：做完之前保持全帧率更新（它们是 DOM，不影响画面是否静止） |
 | 云层 | 可见且在漂移时画面一直在变，不做超采样；按它在屏幕上的漂移速度决定帧率（每帧移动不超过约 1.5 px）：整球视角仍是 10 帧，离地 1500 km 左右约 30 帧，更低时每帧都画。体积云（§1.13）同理按风速和最近的云的距离：6 m/s 时云底下 1 km 约 4 帧/秒、云层里约 14 帧/秒；`windSpeed: 0` 时云不动，画面可以静止 |
 | `viewer.requestRender()` | 立刻按实时画面重画，并保持全帧率至少 1 秒，之后重新超采样。经 SDK API 做的改动 viewer 都能发现（见上）；**绕过 SDK 直接改 three 对象时必须调用**，例如往 `viewer.scene` 加了对象、改了其中对象的位置或材质、直接改了 `renderer` 的设置：画面已静止时，不调用的话改动要等下一次别的变化才出现（关掉超采样时最多晚 100 ms） |
-| 自己做动画的宿主 | 在 `viewer.scene` 里有自己逐帧变化的对象（风扇转动、自定义着色器动画）时，在自己的动画循环里每帧调用 `requestRender()`，或设 `idleFrameRate: 0` |
+| 自己做动画的宿主 | 在 `viewer.scene` 里有自己逐帧变化的对象（风扇转动、自定义着色器动画）时，在自己的动画循环里每帧调用 `requestRender()`，或设 `idleFrameRate: 0`；不需要全帧率的动画注册扩展（`viewer.addExtension({ update, frameRate })`，§1.16）声明自己的帧率，安静时按它刷新 |
+| 动态特效 | `terra-viewer/effects` 有在动的图层时按 `fx.frameRate`（默认 30）刷新，画面不静止；`fx.paused = true` 后照常静止（§1.16） |
 | 截图 | `captureFrame()`、`navigation.screenshot()` 在画面已超采样且之后没有变化时，直接输出超采样的画面（不重画场景）；否则画一帧实时画面 |
 | 容器不可见 | 容器滚出视口或 `display: none` 时完全不画（`IntersectionObserver`），回到视口立刻恢复。这期间加载不推进，`idle` 事件也不会触发 |
 | 统计 | `stats.throttled`：当前按安静帧率更新；`stats.still`：画面已超采样完、不再重画；`stats.samples`：屏幕上的画面平均了几帧（实时画面为 0）；`stats.fps` 是每秒实际画的帧数（静止时为 0）。`frame` 事件在每次更新后触发，静止时也按安静帧率触发（不画帧），`stats.still` 为 true |
@@ -186,7 +187,7 @@ viewer.events.on('idle', () => {
 
 做法：被标记的网格单独再画一遍到小的遮罩里（与场景深度比较，分出可见和被遮挡的部分），描边在色调映射之后叠加（颜色和给定的一致），发光用 three 的 `BloomNode` 模糊遮罩后加到场景上。实体自己的材质不变，合批设备不拆批。闪烁的样式在用时让 viewer 保持全帧率（§1.8）。代价：有描边时每帧多一次只含被标记网格的绘制和一次全屏边缘搜索（高分屏上在半分辨率做）；有发光时再加遮罩和 bloom 的几个半分辨率 pass。显存计入 `viewer.memory.framebuffers`。
 
-自定义效果（高级）：实现 `PostEffect`（`name`、`stage: 'linear' | 'display'`、`order`、`active`、`graphVersion`、`build(input, inputs)`，可选 `attachments`、`prepare(frame)`、`animating`、`gpuBytes`、`dispose`），用 `viewer.postProcessing.add(effect)` 注册。`linear` 效果在色调映射之前（光照类：泛光、AO、调色），`display` 效果在之后（描边、叠加层）；同一阶段按 `order` 从小到大。`attachments` 声明需要场景额外输出的 MRT 附件（如 `{ normal: normalView }`），只在该效果启用时写；节点图只在启用的效果、`graphVersion` 或色调映射变化时重建。静止超采样期间 `prepare(frame)` 拿到的 `frame.camera` 带着该样本的亚像素平移，效果自己的 pass 用它画就会和场景对齐（不要跨帧缓存它的矩阵）；会自己动的效果设 `animating`，画面就不会被当成静止。不要给场景材质设 `material.mrtNode`：带自己 MRT 的材质在任何渲染目标里都会替换输出（拾取缓冲也是）。
+自定义效果（高级）：实现 `PostEffect`（`name`、`stage: 'linear' | 'display'`、`order`、`active`、`graphVersion`、`build(input, inputs)`，可选 `attachments`、`prepare(frame)`、`animating`、`gpuBytes`、`dispose`），用 `viewer.postProcessing.add(effect)` 注册。`linear` 效果在色调映射之前（光照类：泛光、AO、调色），`display` 效果在之后（描边、叠加层）；同一阶段按 `order` 从小到大。`attachments` 声明需要场景额外输出的 MRT 附件（如 `{ normal: normalView }`），只在该效果启用时写；节点图只在启用的效果、`graphVersion` 或色调映射变化时重建。静止超采样期间 `prepare(frame)` 拿到的 `frame.camera` 带着该样本的亚像素平移，效果自己的 pass 用它画就会和场景对齐（不要跨帧缓存它的矩阵）；会自己动的效果设 `frameRate`（在动时每秒至少几帧）或 `animating`（全帧率），画面就不会被当成静止。不要给场景材质设 `material.mrtNode`：带自己 MRT 的材质在任何渲染目标里都会替换输出（拾取缓冲也是）。
 
 ### 1.10 光照、空气透视与楼层环境光遮蔽
 
@@ -403,6 +404,52 @@ await cache.clear();
 - `persistentCache.hits` / `misses` 是本页主线程上的计数（影像和叠加层；地形在 Worker 里查，不计入）。浏览器在存储紧张时可能清掉整个源的数据，需要更可靠时由宿主调用 `navigator.storage.persist()` 申请。
 - 规则和实测见 [tile-loading.md](agents/tile-loading.md) §6.1。
 
+### 1.16 动态特效（`terra-viewer/effects`）
+
+扫描、围墙、飞线、流光、全局泛光和风格滤镜在子路径入口 `terra-viewer/effects`（`dist/effects.js`，约 58 KB / gzip 18 KB；类型在 `dist/types/effects/`）。不 import 它的宿主不增加体积。它只经 `terra-viewer` 的公共 API 使用 viewer（库构建里 `terra-viewer` 和 three 都是 external），所以页面上只有一份 viewer 和 three；用法见使用手册[动态特效](guide/animated-effects.md)。
+
+```ts
+import { effectKit } from 'terra-viewer/effects';
+
+const fx = effectKit(viewer); // 每个 viewer 一个（WeakMap），重复调用返回同一个；viewer.dispose() 时一起释放
+const scan = fx.addScan({ type: 'radar', center: [116.39, 39.99], radius: 800 });
+scan.set({ period: 2 });
+fx.bloom.set({ enabled: true });
+fx.lut.set({ table: 'tech' });
+```
+
+| 成员（`EffectKit`） | 说明 |
+| --- | --- |
+| `addScan(ScanOptions)` → `ScanLayer` | `type`：`circle`（扩散圈）/ `radar`（雷达）/ `line`（扫描线）/ `height`（高度扫描）；`center`（`[经度°, 纬度°]` 贴地或 `[经度°, 纬度°, 椭球高 m]`）、`radius`（m）、`color`（默认 `#38d6ff`）、`intensity`（默认 2）、`period`（秒，默认 3、雷达 4；0 静止）、`phase`（0..1）、`width`（m，默认半径的 12%（circle）/ 20%（line）、高度范围的 1/6（height））、`rings`（circle 1–4，默认 1；radar 0–8，默认 4）、`sweep`（radar 拖尾角，度，默认 70）、`heading`（line 前进方向，度，自北顺时针，默认 90）、`range`（height 的 `[下, 上]`，m，相对中心，默认 `[0, 120]`）。同时最多画 16 个 |
+| `addWall(WallOptions)` → `WallLayer` | `positions`（≥ 2 个点）、`closed`（默认 false）、`height`（m，默认 40）、`color`、`intensity`（默认 1.5）、`pattern`（`rise` / `flow` / `glow`，默认 `rise`，`WALL_PATTERNS`）、`period`（秒，默认 2）、`bands`（rise 条纹数，默认 3）、`spacing`（flow 亮段间距，m，默认 200）。`layer.mesh` 是它的网格 |
+| `addFlyLines(FlyLinesOptions)` → `FlyLineLayer` | `lines: { from, to, color? }[]`、`arc`（弧顶高度占长度的比例，默认 0.2）、`maxArc`（m，默认 600 000）、`period`（秒，默认 2.5）、`trail`（拖尾占比 0..1，默认 0.3）、`width`（CSS 像素，默认 2）、`base`（底色亮度 0..1，默认 0.15）、`color`、`intensity`（默认 2） |
+| `addFlowLines(FlowLinesOptions)` → `FlowLineLayer` | `lines: { positions, color? }[]`、`speed`（m/s，默认 60；0 静止）、`spacing`（m，默认 300）、`trail`（m，默认 120）、`lift`（贴地点抬高，m，默认 2）、`width`（默认 3）、`base`（默认 0.2）、`color`、`intensity` |
+| `layers`、`remove(layer)`、`clear()`、`dispose()` | 图层列表；移除并释放一个 / 全部；释放特效包（移除扩展、后期效果和 `root`） |
+| `bloom`（`SceneBloom`） | `set({ enabled, strength, radius, threshold, smoothing })`、`get()`、`enabled`。默认关闭；`strength` 0.8，`radius` 0..1 默认 0.4，`threshold`（线性亮度）默认 1，`smoothing` 默认 0.4 |
+| `lut`（`ColorLut`） | `set({ table, intensity })`、`get()`。`table`：`'tech'` / `'night'` / `'mono'`（`LUT_PRESETS`，32³ RGBA8，128 KB，用到时才生成）、宿主的 `Data3DTexture`（显示空间、红色最快、线性过滤；不由特效包释放）或 `null`（关闭，默认）；`intensity` 0..1 |
+| `time`、`paused`、`frameRate` | 特效包的时钟（秒，所有动画相位由它算出，可设）；暂停全部动画；在动时要求的帧率，10–60，默认 30 |
+| `root` | `viewer.scene` 里放围墙和线的组 |
+
+各图层（`EffectLayer`）共有：`id`、`kind`、`name`、`visible`、`shown`（可见且所在层级显示它）、`animated`、`options`、`set(options)`（合并，其余不变）、`level` / `setLevel(LevelBindingOptions | null)`（经 `viewer.indoor.bindings` 绑到层级，同 `addSplats({ level })`）、`events`（`change`）、`dispose()`。选项不合法时抛 `TerraViewError`（`option-invalid`，`details.option` 是选项路径）。
+
+| 方面 | 规则 |
+| --- | --- |
+| 扫描怎么画 | 一个 `linear` 阶段的后期效果（`order` -75，局部场景压暗之后、体积云和发光之前）：按场景深度还原每个像素的观察坐标，乘每个扫描的"观察 → 扫描东北天"矩阵（CPU 上 float64 计算，ECEF 大数不进 GPU），按类型算亮度后加到画面上。不改材质，地形、3D Tiles、建筑、设备都被扫到；天空不画。高斯泼溅不写深度，扫描落在它背后的表面上；透明表面上是它背后表面的扫描 |
+| 围墙与线 | `viewer.scene` 里的网格，加法混合、不写深度、与场景深度比较，按 `regionMaskNode()` 裁剪到局部场景区域。线是屏幕空间的条带（宽度按像素，越过相机的线先截到近平面）。不进拾取缓冲，点击穿过它们 |
+| 贴地 | 没给高度的点用 `viewer.surfaceHeight`；墙每 15 m、流光每 20 m 一个采样点，飞线只取两端的地面再插值。结果不可靠时 0.4 s 后重取，可靠后每 2 s 复查一次（地形变精细），变化超过 0.3 m 才重建网格 |
+| 动画 | 相位在 CPU 上按 `cyclePhase(time, period)` 算好（流光的位移按 `speed × time` 对 `spacing` 取模），着色器看不到大的时间值 |
+| 帧率 | 有可见的、在动的图层且没暂停时，特效包作为扩展声明 `frameRate`（默认 30），画面不进入静止，安静时也按这个帧率画；暂停、只有静止的图层或全部隐藏时撤销，画面照常静止并超采样（§1.8） |
+| 泛光与滤镜 | 泛光是 `linear` 阶段（`order` 90）的 three `BloomNode`，对超过 `threshold` 的线性亮度起作用（不同于 `viewer.effects` 的选择性发光）；风格滤镜是 `display` 阶段（`order` 10，调色之后、描边之前）的 `Lut3DNode`。关闭时都不运行；泛光的显存（半分辨率的亮部图和 5 级模糊）计入 `viewer.memory.framebuffers` |
+| 代价 | 扫描：每像素一次深度采样，加上每个扫描几十条指令；墙和线：每个图层一次绘制 |
+
+**扩展接口**（高级，特效包就是用它们接进 viewer 的）：
+
+| 项 | 说明 |
+| --- | --- |
+| `viewer.addExtension(ext)` / `removeExtension(ext)`、`ViewerExtension` | `update?(dt)`：每次帧更新（交互、拾取更新之后、画之前）调用，`dt` 秒（最多 0.25），返回 `true` 等于 `requestRender()`；`frameRate?`：在动时需要的帧率，每个动画帧读取，大于 0 时画面不静止、安静时至少按它刷新（最多 60）；`dispose?()`：`viewer.dispose()` 时按注册的逆序调用（`removeExtension` 不调用） |
+| `PostEffect.frameRate` | 后期效果启用且自己在动时需要的帧率，优先于 `animating`（`animating` 要求全帧率） |
+| `regionMaskNode()` | 局部场景的共享裁剪遮罩，设为 `material.maskNode` 后宿主自己的材质也按区域裁剪（读 `positionLocal`，即 `positionNode` 改动之前的位置）；没开局部场景时恒为真 |
+
 ## 2. 约定
 
 - **坐标**：世界坐标是 ECEF，单位米，+Z 指向北极。公共 API 的经纬度用度，高度是 WGS84 椭球高（米），航向自北顺时针（度），俯仰向下为负（度）。带 `Vector3` 的参数是 ECEF 点。
@@ -428,7 +475,8 @@ await cache.clear();
 | `Supersampling`（`viewer.supersampling`）、`SupersamplingOptions` | 静止超采样：开关、样本数、`sampleCount` / `converged`（§1.8） | 稳定 |
 | `SunShadows`（`viewer.shadows`）、`SunShadowOptions` | 日照阴影：`enabled`、`intensity`、`softness`、`maxDistance`、`mapSize`、`configure`、`active` / `texelSize` / `bytes`、`invalidate`（§1.11） | 稳定 |
 | `Transparency`（`viewer.transparency`）、`TransparencyOptions` | 透明顺序无关混合：`orderIndependent`、`supported`、`active`（§1.11） | 稳定 |
-| `PostPipeline`（`viewer.postProcessing`）、`PostEffect`、`PostFrame`、`PostInputs`、`PostStage` | 后期管线与自定义效果（§1.9） | 高级 |
+| `PostPipeline`（`viewer.postProcessing`）、`PostEffect`、`PostFrame`、`PostInputs`、`PostStage` | 后期管线与自定义效果（§1.9；`PostEffect.frameRate` 见 §1.16） | 高级 |
+| `viewer.addExtension` / `removeExtension`、`ViewerExtension` | 每帧更新、声明帧率、随 viewer 释放的扩展（§1.16） | 高级 |
 | `viewer.levelTransition` | 层级切换过渡：上一帧按深度重投影、随相机飞行溶解（`duration` 毫秒，0 关闭；`reproject`，§1.9）；类型 `LevelTransition` 不从入口导出 | 高级 |
 | `GeoViewerOptions`、`ViewPosition`、`TargetView`、`SphereFlightOptions`、`SurfacePick`、`FeaturePick` | 创建参数、视点与拾取结果类型 | 稳定 |
 | `viewer.events`（`ViewerEvents`） | 帧统计、图层增删、点位单击，加载失败 `error`（`ViewerError`、`ViewerErrorSource`，§1.6）、加载进度 `load-progress` 与 `idle`（§1.7） | 稳定 |
@@ -439,6 +487,7 @@ await cache.clear();
 | `viewer.idleFrameRate`、`viewer.requestRender()`、`stats.throttled` / `still` / `samples` | 安静时降帧、静止后停画与唤醒（§1.8） | 稳定 |
 | `GlobeCameraController`（`viewer.controller`） | 手势开关（`enablePan` / `enableRotate` / `enableTilt` / `enableZoom` / `enableKeyboard`）、`zoomBy` / `orbitBy`、`playAnimation`、环绕巡航；[camera-controller.md](agents/camera-controller.md) | 稳定 |
 | `LocalScene`（`viewer.localScene`）、`LocalSceneOptions`、`LocalSceneRegion`、`LocalSceneWallOptions`、`LocalSceneCameraOptions`、`LocalSceneEvents`、`LocalRegion`、`ResolvedRegion`、`MAX_REGION_DIAMETER` / `MAX_REGION_VERTICES` / `MIN_REGION_RADIUS` | 局部场景（沙盘）：只显示一块区域、侧壁、展台背景、相机范围（§1.12） | 稳定 |
+| `regionMaskNode` | 局部场景的共享裁剪遮罩，宿主材质的 `maskNode`（§1.16） | 高级 |
 | `CameraBounds`（`viewer.controller.bounds`） | 相机活动范围：视线不离开区域、最远距离、落空时的枢轴与参考地面；[camera-controller.md](agents/camera-controller.md) §3.6 | 高级 |
 | `NavigationControls`（`viewer.navigation`）、`AUTO_ROTATE_DEFAULTS`、`INTRO_DEFAULTS` | 放大缩小、转向、2D/3D、回到初始视角、自动旋转、全屏、截图；[intro-and-navigation.md](agents/intro-and-navigation.md) | 稳定 |
 | `InteractionManager`（`viewer.interaction`） | `on(type, handler, { selector, tag, priority, once })`、`off`、`pause`；类型 `InteractionEvent`（`event.tileFeature()`：指针下的 3D Tiles 要素，§3.3）、`ListenerOptions`、`PauseScope`、`PickInfo` | 稳定 |
@@ -535,6 +584,17 @@ const f = viewer.pickTileFeature(clientX, clientY); // 不在监听里时
 
 公开对象上的内部成员（不在类型声明里）：`viewer` 的 `stars`、`sunLight`、`skyLight`、`skyProbe`、`labels`、`vectors`、`markerOcclusion`、`backdrop`、`pickReferenceSurface`；`viewer.globe` 的 `group`、`scheme`、`surfaceSignature`、`setOverlaySource`、`update`、`releaseHidden`、`sampleHeight`、`raycast`、`dispose`；`viewer.indoor.culling` 的 `update`、`forget`；`viewer.indoor.ambientOcclusion` 的 `update`、`pending`、`forget`、`dispose`；`viewer.shadows` 的 `update`、`bind`、`render`；`viewer.postProcessing` 的 `oitEnabled`、`oitSupported`、`oitTest`；`viewer.clouds` 的 `onChange`、`densityNode`、`densityVersion`、`volumetricOptions`、`weatherState`；`Building` 的 `updateModels`、`unloadableModels`、`unloadFloorModel`、`floorContentChanged`、`shadowBounds`，`BimEntity` 的 `releaseMeshes`、`highlight`、`resolvedEffects`、`collectDrawables`、`onEffects`；`viewer.indoor.markedEntities`；`Tiles3DLayer` 的 `highlighted`、`setHighlight`（用 `viewer.highlightTileFeature`）；`Marker` 的放置与测量方法。
 
+### 3.10 子路径 `terra-viewer/effects`
+
+| 导出 | 用途 | 级别 |
+| --- | --- | --- |
+| `effectKit`、`EffectKit` | 取得（第一次时创建）viewer 的特效包；扫描、围墙、飞线、流光、泛光、风格滤镜、时钟与帧率（§1.16） | 稳定 |
+| `ScanLayer`、`ScanOptions`、`ScanType`、`SCAN_TYPES` | 扫描（扩散圈、雷达、扫描线、高度扫描） | 稳定 |
+| `WallLayer`、`WallOptions`、`WallPattern`、`WALL_PATTERNS` | 围墙 / 电子围栏 | 稳定 |
+| `FlyLineLayer`、`FlyLinesOptions`、`FlyLine`、`FlowLineLayer`、`FlowLinesOptions`、`FlowLine` | 飞线、流光 | 稳定 |
+| `SceneBloom`、`BloomSettings`、`ColorLut`、`LutSettings`、`LutPreset`、`LUT_PRESETS`、`LUT_SIZE`、`lutPresetData` | 全局泛光、风格滤镜与预设表 | 稳定 |
+| `EffectLayer`、`EffectLayerOptions`、`EffectLayerEvents`、`EffectLayerKind`、`AnyEffectLayer`、`GeoPoint` | 图层基类与共用类型 | 稳定 |
+
 ## 4. 多个 viewer
 
 同一页面可以创建多个 `GeoViewer`（各自的容器、相机、图层、事件），可以混用 WebGPU 和 WebGL 后端（`forceWebGL`）。
@@ -562,6 +622,7 @@ const f = viewer.pickTileFeature(clientX, clientY); // 不在监听里时
 | Zstandard 解码器（SPZ 4 的高斯泼溅文件） | `splats/SplatLayer` | 无状态的 WebAssembly 模块，首次用到时从 three.js 的 addon 加载，所有图层共用 |
 | 泼溅射线查询的暂存数组 | `splats/splatIndex` | 一次查询内同步用完，不跨调用保留结果 |
 | EGM96 网格 | `core/Geoid` | 只读数据，首次使用时解码；只在瓦片 Worker 里用（每个 Worker 一份） |
+| 特效包（`terra-viewer/effects`） | `effects/EffectKit` 的 `WeakMap` | 按 viewer 持有：扫描 pass、泛光、滤镜、每个图层的材质和 uniform 都属于一个 viewer 的特效包，随它释放。模块级的只有图层编号计数和 `regionMaskNode`（见上一行） |
 
 实测（2026-11-12，Chrome，演示应用的 WebGPU viewer 旁边再建 viewer）：一个 WebGL viewer 与演示应用的 WebGPU viewer 同时加载同一栋建筑（共用样式池的材质），然后销毁；再轮流以 WebGPU / WebGL 创建 6 个 viewer，各加建筑和 300 个聚合点位、渲染后销毁。全程控制台无错误，演示应用的建筑照常渲染（材质没有被别的 viewer 的销毁释放），最后只剩一个 canvas。另外，反复创建、销毁 40 次的泄漏测试见路线图 §10.5：Worker、canvas、`tv-*` 节点、窗口 / 文档监听、rAF 都回到基线。
 

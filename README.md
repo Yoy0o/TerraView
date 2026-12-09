@@ -121,6 +121,7 @@
 - **实体 API**：选择器表达式（`.room && [温度>26]`、`tags:or(alarm, camera)`、`!` 与括号，编译后缓存），链式查询与批量样式（`indoor.query` → `EntitySet`），显隐、样式、包围体、属性。
 - **层级绑定**：高斯泼溅、3D Tiles 图层可以挂到建筑、楼层、房间或设备上，进入对应层级时才加载和显示，跟着实体移动；实体自己的模型可以保留、淡化或让位，让位后仍可点选、描边、带顶牌（`level` 选项、`indoor.bindings`，[indoor-bim.md](docs/agents/indoor-bim.md) §6.5）。
 - **画面**：选中、悬停、告警用描边（可透视、可闪烁）和选择性泛光表示，不改材质（`entity.effects`、`viewer.effects`）；楼层环境光遮蔽在楼层第一次显示时烘焙一次，不增加每帧开销；建筑的透明表面可选顺序无关混合（`viewer.transparency`，WebGPU）；没有地表时显示展台背景。
+- **动态特效**（子路径 `terra-viewer/effects`，不用不占体积）：扩散圈、雷达、扫描线、高度扫描（画在地形、3D Tiles 和建筑上），电子围栏、OD 飞线、道路流光，全局泛光和风格滤镜（科技蓝、夜视、黑白）；动画按需要的帧率刷新，暂停后画面照常静止（[使用手册](docs/guide/animated-effects.md)）。
 - **规模**：设备按楼层 × 几何 × 材质合批（1 万个设备约 40 次绘制、约 9 ms/帧）；可选的贡献剔除让屏幕上太小的设备不渲染（`indoor.culling`，默认关）。
 
 ### 局部场景（沙盘）
@@ -404,6 +405,7 @@ src/            SDK 源码，打成 npm 包
 ├─ region/      局部场景的区域数学与共享裁剪遮罩
 ├─ local/       局部场景：侧壁、区域外压暗、调度
 ├─ post/        后期管线、描边、发光、超采样、调色、层级过渡、透明混合
+├─ effects/     子路径 terra-viewer/effects：扫描、围墙、飞线、流光、泛光、LUT
 └─ viewer/      GeoViewer 及其部件、相机控制器与飞行、导航、交互、拾取缓冲
 demo/           演示应用，不进包：main.ts、ui/、data/（示例建筑、点位、泼溅场景地址）
 tests/          vitest 单元测试；tests/e2e/ 是 Playwright 浏览器冒烟

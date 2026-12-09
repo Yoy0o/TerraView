@@ -2,7 +2,7 @@
 
 这一章的主体是**把你自己的 three.js 对象放到地球上**：坐标系怎么建、什么时候要通知 viewer 重画、glTF 模型怎么摆、它们和 SDK 的拾取、阴影等功能是什么关系。后半部分是画面层面的工具：描边与发光、调色、静止超采样、透明顺序无关混合，以及自定义后期效果。
 
-BIM 实体（建筑、楼层、房间、设备）的描边和发光用实体自己的 `entity.setEffects()`，见[建筑、层级与实体](./indoor.md)；这里的 `viewer.effects` 管的是你自己加进场景的对象。
+BIM 实体（建筑、楼层、房间、设备）的描边和发光用实体自己的 `entity.setEffects()`，见[建筑、层级与实体](./indoor.md)；这里的 `viewer.effects` 管的是你自己加进场景的对象。扩散圈、雷达扫描、电子围栏、飞线、流光、全局泛光和风格滤镜是现成的，见[动态特效](./animated-effects.md)。
 
 ## 在地球上放自己的 three.js 对象
 
@@ -75,6 +75,22 @@ spin();
 ```
 
 场景里有很多自己驱动的动画时，也可以创建时设 `idleFrameRate: 0`：viewer 每帧都画、永远不进入静止，代价是静止时也占着 CPU 和 GPU（[加载、错误与性能](./performance.md)）。
+
+不需要 60 帧的动画（缓慢的脉动、流动）可以注册一个扩展，按自己需要的帧率刷新，不必每帧 `requestRender()`：
+
+```ts
+let paused = false;
+viewer.addExtension({
+  update(dt) {
+    if (!paused) ring.rotation.z += dt * 0.6; // dt：距上一次更新的秒数
+  },
+  get frameRate() {
+    return paused ? 0 : 30; // 在动时至少每秒 30 帧；0 表示不在动，画面可以静止
+  },
+});
+```
+
+`update` 在每次帧更新、画之前调用；返回 `true` 表示画面变了（等于调用一次 `requestRender()`）。`dispose` 在 viewer 销毁时调用，`viewer.removeExtension` 提前停用。[动态特效](./animated-effects.md)就是这样接进 viewer 的。
 
 ### glTF 模型
 
@@ -248,7 +264,7 @@ viewer.postProcessing.add(vignette);
 viewer.requestRender();
 ```
 
-需要场景法线等额外输出时用 `attachments` 声明；自己画 pass 的效果实现 `prepare(frame)`，并用 `frame.camera` 画（静止超采样期间它带着亚像素平移）；会自己动的效果设 `animating`。**不要给场景材质设 `material.mrtNode`**：带自己 MRT 输出的材质会在拾取缓冲等所有渲染目标里替换输出。完整接口见 [API 参考 §1.9](../api.md#_1-9-描边、发光、调色与后期处理)。
+需要场景法线等额外输出时用 `attachments` 声明；自己画 pass 的效果实现 `prepare(frame)`，并用 `frame.camera` 画（静止超采样期间它带着亚像素平移）；会自己动的效果设 `frameRate`（在动时每秒至少画几帧）或 `animating`（要全帧率）。自己的材质要按[局部场景](./local-scene.md)的区域裁剪时，把 `regionMaskNode()` 设为 `material.maskNode`。**不要给场景材质设 `material.mrtNode`**：带自己 MRT 输出的材质会在拾取缓冲等所有渲染目标里替换输出。完整接口见 [API 参考 §1.9](../api.md#_1-9-描边、发光、调色与后期处理)。
 
 ## 示例
 

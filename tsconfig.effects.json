@@ -1,0 +1,12 @@
+{
+  // Type-checks the sub path entries (src/effects) against the published declarations of the main
+  // entry (`dist/types`, after `build:types`): they may use the public API only, as a host would.
+  // `tsconfig.json` resolves 'terra-viewer' to the sources, where internal members are visible.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": ["@webgpu/types"],
+    "paths": { "terra-viewer": ["./dist/types/index.d.ts"] }
+  },
+  "include": ["src/effects"]
+}

@@ -91,6 +91,7 @@ import type {
   SurfacePick,
   TargetView,
   ViewerEvents,
+  ViewerExtension,
   ViewerSnapshot,
   ViewPosition,
 } from './viewerTypes';
@@ -226,6 +227,8 @@ export class GeoViewer {
 
   /** Scene switches, simulated time and per-frame camera facts shared by the viewer's parts. */
   private readonly state = createViewerState();
+  /** Added with `addExtension`, in order; updated by the frame loop. */
+  private readonly extensions: ViewerExtension[] = [];
   private readonly container: HTMLElement;
   /** What `adoptContainer` changed on the host's element, undone by `dispose()`. */
   private containerRestore: (() => void) | null = null;
@@ -523,7 +526,7 @@ export class GeoViewer {
     this.layers = new ViewerLayers(parts);
     this.picking = new ViewerPicking({ ...parts, surface: this.layers.surface });
     this.environment = new ViewerEnvironment(parts);
-    this.frameLoop = new FrameLoop({ ...parts, surface: this.layers.surface, environment: this.environment, layers: this.layers });
+    this.frameLoop = new FrameLoop({ ...parts, surface: this.layers.surface, environment: this.environment, layers: this.layers, extensions: this.extensions });
     // Camera motion of any origin (gestures, flights, animations, inertia, auto-orbit) keeps the full frame rate.
     this.controller.events.on('change', () => this.requestRender());
     // A gesture starting changes nothing yet (a click without a drag must not discard a supersampled view).
@@ -1054,6 +1057,27 @@ export class GeoViewer {
     this.pacer.markWake(performance.now());
   }
 
+  /**
+   * Runs an extension with the frame loop (`ViewerExtension`: per-frame `update`, the frame rate
+   * it needs while the view is quiet, `dispose` with the viewer). Adding one twice does nothing.
+   * The `terra-viewer/effects` kit is one; hosts can write their own on the public API.
+   *
+   * @advanced
+   */
+  addExtension(extension: ViewerExtension): void {
+    if (this.extensions.includes(extension)) return;
+    this.extensions.push(extension);
+    this.requestRender();
+  }
+
+  /** Stops running an extension (its `dispose` is not called). @advanced */
+  removeExtension(extension: ViewerExtension): void {
+    const i = this.extensions.indexOf(extension);
+    if (i < 0) return;
+    this.extensions.splice(i, 1);
+    this.requestRender();
+  }
+
   /** What is still loading, as of the last frame (see `LoadState`; the 'load-progress' and 'idle' events). */
   get loadState(): Readonly<LoadState> {
     return this.frameLoop.loadState;
@@ -1072,6 +1096,8 @@ export class GeoViewer {
 
   dispose(): void {
     this.frameLoop.dispose();
+    // Extensions first: they remove what they added to the scene and the pipeline.
+    for (const extension of this.extensions.splice(0).reverse()) extension.dispose?.();
     void this.renderer.setAnimationLoop(null);
     this.resizeObserver.disconnect();
     this.intersectionObserver?.disconnect();

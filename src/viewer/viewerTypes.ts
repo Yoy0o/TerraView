@@ -316,3 +316,29 @@ export interface SurfacePick {
   /** How the pick was answered: the GPU pick buffer or a CPU ray. */
   via?: 'buffer' | 'ray';
 }
+
+/**
+ * Code that runs with the viewer's frame loop (`viewer.addExtension`): the `terra-viewer/effects`
+ * kit, and host or third-party add-ons built on the public API. The viewer calls `update` once per
+ * updated frame, after the camera, the layers and the levels and before drawing, and asks for
+ * `frameRate` on every animation frame to pace a quiet view.
+ *
+ * @advanced
+ */
+export interface ViewerExtension {
+  /**
+   * Per updated frame (not on frames a quiet, throttled view skips). `dt`: seconds since the last
+   * updated frame (at most 0.25). Return true when the picture changed in a way the viewer cannot
+   * see (it calls `requestRender()`); for continuous animation give `frameRate` instead, a change
+   * every frame would hold the full rate.
+   */
+  update?(dt: number): boolean | void;
+  /**
+   * Frames per second the extension needs while the view is quiet, read on every animation frame:
+   * above 0 the view never becomes still (no supersampling) and runs at least this rate (up to 60);
+   * 0 or absent when nothing moves on its own.
+   */
+  readonly frameRate?: number;
+  /** Called once by `viewer.dispose()` (not by `removeExtension`). */
+  dispose?(): void;
+}

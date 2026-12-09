@@ -111,7 +111,11 @@ export function writeRing(vertices: Float64Array, ring: Vector2[]): number {
 /**
  * The shared region clip mask: true inside the region of the renderer that draws, and on the
  * dithered share of the outside still shown. Assign it as `material.maskNode` (only where a
- * mesh crosses the boundary: a mask disables early depth testing).
+ * mesh crosses the boundary: a mask disables early depth testing). Renderers without a local
+ * scene pass everything. Host materials can use it to clip to `viewer.localScene`; it reads
+ * `positionLocal` (before any `positionNode` change).
+ *
+ * @advanced
  */
 export function regionMaskNode(): TSLNode {
   if (mask) return mask;

@@ -121,6 +121,7 @@ The parentheses after each item give the entry API; usage is in [docs/api.md](do
 - **Entity API**: selector expressions (`.room && [温度>26]`, `tags:or(alarm, camera)`, `!` and parentheses, cached once compiled), chained queries and batch styling (`indoor.query` → `EntitySet`), visibility, style, bounding volumes, properties.
 - **Level bindings**: Gaussian splat and 3D Tiles layers can be attached to a building, floor, room or piece of equipment, loaded and shown only when the corresponding level is entered, and move with the entity; the entity's own model can stay, fade or give way, and after giving way it can still be clicked, outlined and carry markers (the `level` option, `indoor.bindings`, [indoor-bim.md](docs/agents/indoor-bim.md) (Chinese) §6.5).
 - **Visuals**: selection, hover and alarms are shown with outlines (see-through, blinking) and selective bloom, without changing materials (`entity.effects`, `viewer.effects`); floor ambient occlusion is baked once when a floor is first shown, adding no per-frame cost; transparent building surfaces can optionally use order-independent transparency (`viewer.transparency`, WebGPU); a showcase backdrop appears when there is no ground surface.
+- **Animated effects** (subpath `terra-viewer/effects`, nothing added unless imported): expanding rings, radar, sweep line and height scans (painted on terrain, 3D Tiles and buildings), electronic fences, OD fly lines, flowing road lines, global bloom and color look-up presets (tech blue, night vision, black and white); animations refresh at the rate they need, and the view still settles once they are paused ([manual](docs/guide/animated-effects.md), Chinese).
 - **Scale**: equipment is batched by floor × geometry × material (10,000 devices in about 40 draw calls, about 9 ms/frame); optional contribution culling skips equipment that is too small on screen (`indoor.culling`, off by default).
 
 ### Local scene (sandbox)
@@ -404,6 +405,7 @@ src/            SDK source, built into the npm package
 ├─ region/      Region math and shared clipping mask for local scenes
 ├─ local/       Local scene: side walls, dimming outside the region, orchestration
 ├─ post/        Post-processing pipeline, outline, glow, supersampling, color grading, level transitions, transparency blending
+├─ effects/     Subpath terra-viewer/effects: scans, walls, fly lines, flow lines, bloom, LUT
 └─ viewer/      GeoViewer and its parts, camera controller and flights, navigation, interaction, pick buffer
 demo/           Demo app, not in the package: main.ts, ui/, data/ (sample building, points, splat scene URLs)
 tests/          vitest unit tests; tests/e2e/ is the Playwright browser smoke test

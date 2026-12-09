@@ -1,6 +1,7 @@
 /**
  * Checks that the published declarations (`dist/types/index.d.ts`, after
- * `build:types`) export exactly what the package entry (`src/index.ts`) does.
+ * `build:types`) export exactly what the package entry (`src/index.ts`) does,
+ * and the same for each sub path entry (`terra-viewer/effects`).
  *
  * `stripInternal` drops any declaration whose leading comment contains the
  * text of the internal tag, even in prose or backticks; a comment above an
@@ -14,10 +15,13 @@ import { resolve } from 'node:path';
 import ts from 'typescript';
 
 const root = resolve(import.meta.dirname, '..');
-const source = resolve(root, 'src/index.ts');
-const published = resolve(root, 'dist/types/index.d.ts');
+/** [source entry, published declaration] per package entry. */
+const ENTRIES = [
+  ['src/index.ts', 'dist/types/index.d.ts'],
+  ['src/effects/index.ts', 'dist/types/effects/index.d.ts'],
+].map(([s, d]) => [resolve(root, s), resolve(root, d), d]);
 
-const program = ts.createProgram([source, published], {
+const program = ts.createProgram(ENTRIES.flatMap(([s, d]) => [s, d]), {
   target: ts.ScriptTarget.ES2022,
   module: ts.ModuleKind.ESNext,
   moduleResolution: ts.ModuleResolutionKind.Bundler,
@@ -35,15 +39,21 @@ function exportsOf(file) {
   return new Set(checker.getExportsOfModule(symbol).map((s) => s.getName()));
 }
 
-const want = exportsOf(source);
-const got = exportsOf(published);
-const missing = [...want].filter((n) => !got.has(n)).sort();
-const extra = [...got].filter((n) => !want.has(n)).sort();
-
-if (missing.length || extra.length) {
-  if (missing.length) console.error(`✗ missing from dist/types/index.d.ts: ${missing.join(', ')}`);
-  if (extra.length) console.error(`✗ only in dist/types/index.d.ts: ${extra.join(', ')}`);
+let failed = false;
+for (const [source, published, name] of ENTRIES) {
+  const want = exportsOf(source);
+  const got = exportsOf(published);
+  const missing = [...want].filter((n) => !got.has(n)).sort();
+  const extra = [...got].filter((n) => !want.has(n)).sort();
+  if (missing.length || extra.length) {
+    failed = true;
+    if (missing.length) console.error(`✗ missing from ${name}: ${missing.join(', ')}`);
+    if (extra.length) console.error(`✗ only in ${name}: ${extra.join(', ')}`);
+  } else {
+    console.log(`✓ ${name} exports the same ${want.size} names as its source entry`);
+  }
+}
+if (failed) {
   console.error('  A leading comment with the internal tag text strips the declaration it precedes (stripInternal).');
   process.exit(1);
 }
-console.log(`✓ dist/types/index.d.ts exports the same ${want.size} names as src/index.ts`);

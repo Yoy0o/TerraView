@@ -8,12 +8,16 @@
  * - Workers are emitted as separate files next to the entry and referenced with
  *   `new URL(..., import.meta.url)`, which Vite, webpack 5 and Rollup hosts resolve.
  * - The stylesheet is copied as dist/terraview.css (`terra-viewer/style.css`).
+ * - Sub path entries are separate files: `terra-viewer/effects` is dist/effects.js. They use the
+ *   SDK only through its public entry (`import … from 'terra-viewer'`), which stays external
+ *   there: a host gets one copy of the viewer, and hosts that do not import them pay nothing.
  */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 
 const entry = fileURLToPath(new URL('./src/index.ts', import.meta.url));
+const effectsEntry = fileURLToPath(new URL('./src/effects/index.ts', import.meta.url));
 const styleSheet = fileURLToPath(new URL('./src/style.css', import.meta.url));
 
 /** Emits the hand-written SDK stylesheet unchanged: hosts import it on their own. */
@@ -30,7 +34,11 @@ function sdkStyleSheet(): Plugin {
 export default defineConfig({
   base: './',
   resolve: {
-    alias: { 'terra-viewer': entry },
+    // Vitest: tests import the sources; `terra-viewer/effects` first (a plain 'terra-viewer' alias would also rewrite it).
+    alias: [
+      { find: /^terra-viewer\/effects$/, replacement: effectsEntry },
+      { find: /^terra-viewer$/, replacement: entry },
+    ],
   },
   plugins: [sdkStyleSheet()],
   build: {
@@ -39,12 +47,13 @@ export default defineConfig({
     sourcemap: true,
     minify: false,
     lib: {
-      entry,
+      entry: { terraview: entry, effects: effectsEntry },
       formats: ['es'],
-      fileName: 'terraview',
+      fileName: (_format, name) => `${name}.js`,
     },
     rollupOptions: {
-      external: [/^three($|\/)/, /^3d-tiles-renderer($|\/)/],
+      // 'terra-viewer' is tested before the alias resolves it: in the sub path entries it stays an import of the package.
+      external: [/^three($|\/)/, /^3d-tiles-renderer($|\/)/, /^terra-viewer($|\/)/],
     },
   },
   worker: {
