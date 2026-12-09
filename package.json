@@ -38,6 +38,13 @@
   ],
   "module": "./dist/terraview.js",
   "types": "./dist/types/index.d.ts",
+  "typesVersions": {
+    "*": {
+      "effects": [
+        "./dist/types/effects/index.d.ts"
+      ]
+    }
+  },
   "exports": {
     ".": {
       "types": "./dist/types/index.d.ts",
