@@ -19,9 +19,11 @@
  * sky cover and precipitation off: hosts that only want clouds keep using it as before.
  */
 import { Vector2 } from 'three';
-import { EventEmitter, TerraViewError, type GeoViewer, type ViewerExtension } from 'terra-viewer';
+import { EventEmitter, TerraViewError, type EnvironmentState, type GeoViewer, type ViewerExtension } from 'terra-viewer';
 import { CloudLayer } from './CloudLayer';
 import { cloudFrameRate, volumetricCloudFrameRate } from './cloudMotion';
+import { Precipitation } from './Precipitation';
+import { heightFade } from './precipitationMath';
 import { VolumetricClouds } from './VolumetricClouds';
 import {
   fogStrengthFor,
@@ -47,6 +49,8 @@ export const DEFAULT_WEATHER_FRAME_RATE = 30;
 const FOG_GROUND_LAG = 1.5;
 /** Seconds the fog and the precipitation take to fade when the view goes inside a building or comes out. */
 const INDOOR_FADE = 0.4;
+/** Order-0 spherical harmonic basis value: the sky's average radiance is c₀ · Y₀₀. */
+const SH_Y00 = 0.282095;
 
 /**
  * The weather kit of a viewer, created on first use (one per viewer; later calls return the same
@@ -87,6 +91,7 @@ export class WeatherKit {
   /** `change` (the weather was set), `settled` (a transition ended). */
   readonly events = new EventEmitter<WeatherEvents>();
   private readonly volumetric: VolumetricClouds;
+  private readonly precipitation: Precipitation;
   private readonly extension: ViewerExtension;
   /** The weather last set (the target of a transition); null before the first `set`. */
   private target: ResolvedWeather | null = null;
@@ -121,6 +126,8 @@ export class WeatherKit {
     };
     viewer.scene.add(this.clouds.mesh);
     viewer.postProcessing.add(this.volumetric);
+    this.precipitation = new Precipitation(viewer.renderer, viewer.ellipsoid, viewer.gpu.weather);
+    viewer.postProcessing.add(this.precipitation);
     this.extension = {
       update: (dt) => this.update(dt),
       beforeRender: () => this.volumetric.renderMaps(),
@@ -213,6 +220,7 @@ export class WeatherKit {
     }
     // `remove` disposes the effect.
     this.viewer.postProcessing.remove(this.volumetric);
+    this.viewer.postProcessing.remove(this.precipitation);
     this.clouds.mesh.removeFromParent();
     this.clouds.dispose();
   }
@@ -253,7 +261,8 @@ export class WeatherKit {
         }),
       );
     }
-    return rate;
+    // Falling rain and snow (0 while paused or none falls).
+    return Math.max(rate, this.precipitation.frameRate);
   }
 
   /** What the first transition starts from: the host's clouds as they are, no fog, no precipitation. */
@@ -291,6 +300,7 @@ export class WeatherKit {
       }
       if (this.current) this.applyAtmosphere(this.current, env, dt);
     }
+    this.applyPrecipitation(env, dt);
     this.clouds.update(dt, env.cameraHeight);
     // A local scene shows nothing around its region: no shell either.
     if (env.localScene) this.clouds.mesh.visible = false;
@@ -344,6 +354,32 @@ export class WeatherKit {
       strength: Math.round(strength * 1000) / 1000,
     });
     viewer.skyCover = skyCoverFor(m.cloudCover);
+  }
+
+  /** Rain and snow from the weather: under the cloud base, outdoors, where there is a sky. */
+  private applyPrecipitation(env: Readonly<EnvironmentState>, dt: number): void {
+    const m = this.current;
+    const viewer = this.viewer;
+    const ground = Number.isFinite(env.groundHeight) ? env.groundHeight : 0;
+    const intensity = m ? m.precipitation : 0;
+    const fade = m && intensity > 0 ? heightFade(env.cameraHeight - ground, m.cloudBase - ground) * this.outdoors * (env.studioBackdrop ? 0 : 1) : 0;
+    const sh = env.skyLight;
+    const wind = m ? { east: m.windEast, north: m.windNorth } : { east: 0, north: 0 };
+    this.precipitation.update({
+      dt,
+      weatherDt: this._paused ? 0 : dt,
+      camera: viewer.camera,
+      intensity,
+      snow: m ? m.snow : 0,
+      windEast: wind.east,
+      windNorth: wind.north,
+      fade,
+      light:
+        env.lighting && sh && env.sunColor
+          ? { skyAverage: [sh[0][0] * SH_Y00, sh[0][1] * SH_Y00, sh[0][2] * SH_Y00], sunColor: env.sunColor, sunDirection: env.sunDirection, cover: viewer.skyCover }
+          : null,
+      frameRate: this._frameRate,
+    });
   }
 
   /** The cloud shadows are the viewer's sun occlusion map while the settings want them. */
