@@ -1,6 +1,6 @@
 # 可借鉴与复用路线图
 
-> 版本：2026-11-04，2026-11-05 按 three.js r187 复核（见 §8），2026-11-06 M0、M1 落地（各节"状态"），同日增补进度总览（§0.1）和 SDK 打包插入项（§10），2026-11-09 M3.6、M2.1、M2.2 落地，2026-11-10 M2.1、M2.2 合入 main 并在 Google 真实感 3D Tiles 下实测，同日 M2.3 落地（默认关闭、可配置）并合入 main，同日 GPU 显存盘点与硬件档位（插单 T261110-npf）合入 main，2026-11-11 迁移到 TerraView 并完成 SDK 第一期（§10），2026-11-12 逐项核对迁移完整性（§10.5）并按 SDK 定位重排后续阶段（**§0.2，当前执行以它为准**），2026-11-13 至 11-14 完成 P1 代码项与 P2.1a / P2.4，2026-11-17 完成 P2.2、P2.3（P1.7 发布准备暂时搁置），同日完成 P3.1 后期管线骨架、P3.2 描边与发光，2026-11-18 完成 P3.3 静止超采样与调色、P3.4 GPU 版层级过渡，2026-11-19 完成 P3.5（M3.4 楼层 AO、M3.5 光照跟随大气）和 P5 的几个顺带项，同日完成 P3.6（M3.9 日照阴影、透明顺序无关混合），2026-11-25 发布 0.2.0（P1.7），同日插入并完成使用手册、示例与文档站点（§0.2"首发后插入项"），2026-11-26 补社区文件、中英双语对外文档与赞助配置（同一节末尾）。已改造的时间线、agent-hub 任务对应和待办清单见 [progress-log.md](progress-log.md)。本文是后续开发的总路线：把外部来源中可借鉴、可复用的内容，对照本仓库现状和 three.js 的内置能力，整理成分阶段的落地计划。外部代码只做了静态阅读和检索，没有安装或执行。
+> 版本：2026-11-04，2026-11-05 按 three.js r187 复核（见 §8），2026-11-06 M0、M1 落地（各节"状态"），同日增补进度总览（§0.1）和 SDK 打包插入项（§10），2026-11-09 M3.6、M2.1、M2.2 落地，2026-11-10 M2.1、M2.2 合入 main 并在 Google 真实感 3D Tiles 下实测，同日 M2.3 落地（默认关闭、可配置）并合入 main，同日 GPU 显存盘点与硬件档位（插单 T261110-npf）合入 main，2026-11-11 迁移到 TerraView 并完成 SDK 第一期（§10），2026-11-12 逐项核对迁移完整性（§10.5）并按 SDK 定位重排后续阶段（**§0.2，当前执行以它为准**），2026-11-13 至 11-14 完成 P1 代码项与 P2.1a / P2.4，2026-11-17 完成 P2.2、P2.3（P1.7 发布准备暂时搁置），同日完成 P3.1 后期管线骨架、P3.2 描边与发光，2026-11-18 完成 P3.3 静止超采样与调色、P3.4 GPU 版层级过渡，2026-11-19 完成 P3.5（M3.4 楼层 AO、M3.5 光照跟随大气）和 P5 的几个顺带项，同日完成 P3.6（M3.9 日照阴影、透明顺序无关混合），2026-11-25 发布 0.2.0（P1.7），同日插入并完成使用手册、示例与文档站点（§0.2"首发后插入项"），2026-11-26 补社区文件、中英双语对外文档与赞助配置（同一节末尾），2026-11-27 完成地球瓦片 C 组小项，2026-12-09 插入动态特效第一批，2026-12-15 同步进度并补天气方案（§3 M4.10）。已改造的时间线、agent-hub 任务对应和待办清单见 [progress-log.md](progress-log.md)。本文是后续开发的总路线：把外部来源中可借鉴、可复用的内容，对照本仓库现状和 three.js 的内置能力，整理成分阶段的落地计划。外部代码只做了静态阅读和检索，没有安装或执行。
 >
 > 文中"参考平台"指一款商业数字孪生平台的浏览器运行时（闭源，只公开构建产物）；"t3d 生态"指开源的 t3d.js 渲染库及其配套扩展仓库。两类来源可以互相印证：参考平台里观察到的不少机制（拾取缓冲、静止超采样、后期缓冲依赖、遮挡查询、锚点矩阵），在 t3d 生态里都有公开实现。
 
@@ -23,7 +23,7 @@
    - 已完成：地球瓦片调度借鉴 CesiumJS 的改造（选择记忆、不丢细节守卫、象限填充、兄弟预建、雾化 SSE、取消即释放），见 [tile-loading.md](tile-loading.md)；点位标注（样式、规则、聚合），见 [markers.md](markers.md)；M0（升级 r187、瓦片材质实例）和 M1（层级控制、路径切换、取景、选择器、事件选项），见 [indoor-bim.md](indoor-bim.md) §5–§7。
 5. **SDK 打包**（§10）：2026-11-06 作为插入项记录，2026-11-11 随迁移到 TerraView 完成 S1–S4，S5–S8 部分完成（状态见 §10.0）。仓库定位从此变成 SDK，后续排序改为"先首发就绪、再嵌入体验、再画质与孪生"，见 §0.2。
 
-### 0.1 进度总览（2026-11-25 更新）
+### 0.1 进度总览（2026-12-15 更新）
 
 **已完成**
 
@@ -78,8 +78,11 @@
 | 插入项：社区文件、中英双语对外文档、赞助 | ✅ 2026-11-26（GitHub 私下漏洞报告需在仓库设置里开启） | §0.2"首发后插入项"末尾 |
 | M1.4 GPU 版截帧过渡 | 完成（2026-11-18，P3.4） | DOM 淡出换成后期管线里的按深度重投影溶解，见 §0.2"P3.4 落地" |
 | M2.2 改查拾取缓冲深度 | 可选优化，暂缓 | 见 §3 M2.2 |
-| M3.7 画质与性能 | 未开始 | M3.9 ✅ 2026-11-19（P3.6：日照阴影、OIT）；M3.4、M3.5 ✅ 2026-11-19（P3.5）。M3.1、M3.2 ✅ 2026-11-17（P3.1、P3.2）；M3.3 ✅ 2026-11-18（P3.3：静止超采样、超采样后停画、调色）。M3.3 的按需渲染、M3.8 楼层按需加载提前到 §0.2 P2，其余在 P3。按需渲染先以空闲降帧落地（P2.1a ✅ 2026-11-13），完全停帧随 P3.3 以"超采样画完后停画"落地；M3.8 ✅ 2026-11-17（P2.2） |
-| M4.1–M4.8 孪生数据与空间分析 | M4.8 的高斯泼溅第一期完成（2026-11-22），其余未开始 | §0.2 P4，按需求排期；高斯泼溅的后续分期见 [splats.md](splats.md) §11 |
+| M3.7 八面体冒名顶替 | 未开始（M3 里唯一没做的一项） | M3 其余各项都已完成，见上表：M3.1、M3.2（2026-11-17）、M3.3（2026-11-18，按需渲染以空闲降帧 + 超采样画完后停画落地）、M3.4、M3.5、M3.9（2026-11-19）、M3.6（2026-11-09）、M3.8（2026-11-17） |
+| M4.1–M4.8、M4.10 孪生数据与空间分析 | M4.8 的高斯泼溅第一期与层级绑定完成（2026-11-22、11-23），M4.9 局部场景完成（2026-11-18），其余未开始 | §0.2 P4，按需求排期；高斯泼溅的后续分期见 [splats.md](splats.md) §11；天气（原 M4.8 的一项）2026-12-15 单列为 M4.10，调研与分期见 §3 M4.10 |
+| 0.2.0 之后的发布 | 未发布 | 截至 2026-12-15，`v0.2.0` 之后有 19 个提交只在 main 上：C 组瓦片改进、持久缓存、`terra-viewer/effects`、`node16` 宿主类型变成 `any` 的修复、`typesVersions`。类型修复影响 0.2.0 的使用者，宜尽快发下一个版本。发版前先在 Actions 手动演练 Release（`c9319a9` 之后的 trusted publishing 和 registry 核对还没在真实发版里跑过） |
+| 已知问题 ISSUE-2 / 3 / 4 | 未处理 | Carto 预设要 key（待维护者在三个方案里选）、静止画面上新加的遮挡顶牌拿不到结果、地面盖住地下层和楼板，见 §9 和 progress-log §4 H 组 |
+| 动态特效后续批次（progress-log B15） | 未开始 | progress-log 写的是"按 2026-12-09 调研的分批建议"，但那份调研没有入库（`docs/`、`temp/` 里都找不到）；排期前要重新整理分批清单 |
 | 代码结构：单包内重构 | ✅ 2026-11-24 | monorepo 评估后的结论（§10.4）：拆 `GeoViewer`、`Globe`、体积云的大文件（2,248 / 1,988 / 1,252 行 → 1,084 / 1,119 / 729 行），云和区域各成目录，消除目录级反向依赖和两对文件循环，`check:layers` 进 `verify` 和 CI（AGENTS.md §2.1）；细项与验证见 progress-log G 组 |
 | M5.1–M5.3 工程与工具 | M5.1 部分完成，其余未开始 | 持续项。M5.1 的 JSON 导出以 `viewer.snapshot()` 落地（2026-11-19），基于 three `Inspector` 的面板没有做 |
 
@@ -388,7 +391,7 @@
 
 **P4 孪生数据与空间分析**（按需求排期；单项方案见 §3 M4）
 
-IoT 数据管线（M4.5，E4）优先，它解锁场强图（M4.1）和高频数值标签（M4.6）；路线几何（M4.2）→ 室内导航（M4.4）；带洞多边形与挤出（M4.3）；空间分析效果（M4.7）依赖 P3.1；场景扩展（M4.8）逐项评估。局部场景（M4.9）✅ 2026-11-18（分支 `feature/local-scene`），见 [local-scene.md](local-scene.md)；它的区域裁剪设施（共享遮罩、按渲染器的区域、拾取一致、MSAA 处理）可直接给 M4.7 的剖切盒用。
+IoT 数据管线（M4.5，E4）优先，它解锁场强图（M4.1）和高频数值标签（M4.6）；路线几何（M4.2）→ 室内导航（M4.4）；带洞多边形与挤出（M4.3）；空间分析效果（M4.7）依赖 P3.1；场景扩展（M4.8）逐项评估；天气（M4.10）的分期见 §3 M4.10，第一期只依赖已有的后期管线和体积云。局部场景（M4.9）✅ 2026-11-18（分支 `feature/local-scene`），见 [local-scene.md](local-scene.md)；它的区域裁剪设施（共享遮罩、按渲染器的区域、拾取一致、MSAA 处理）可直接给 M4.7 的剖切盒用。
 
 **P5 持续项**：地球与瓦片进阶（§8.3，progress-log C 组）、工程与工具（M5）、README"中期 / 产品化"里的方向（progress-log F 组）。2026-11-19 顺带完成 C11 第二处局限和 M5.1 的 JSON 快照（见上方"P3.5 落地"末尾），新增 C12（Chapman 近似偏差）。2026-11-27 完成 C 组的 C1、C3、C5、C6、C10，C2 评估后不改；剩 C4（缩小时的淡出）、C9（矢量进阶）、C11 第一处局限、C12，C7 暂缓（§8.3）。
 
@@ -456,7 +459,8 @@ IoT 数据管线（M4.5，E4）优先，它解锁场强图（M4.1）和高频数
 | IoT 数据 | 订阅、批量发布、适配器 | — | — | 静态属性 | 自研 | M4.5 |
 | 高频数值标签 | 字体图集在 Worker 生成 | `DynamicFont` | — | 整段文字光栅化 | 移植 | M4.6 |
 | 天际线、贴花、剖切 | 天际线分析 | `SkylineEffect`、`Decal` | 裁剪平面 | 无 | 移植 | M4.7 |
-| 全景、高斯泼溅、粒子、假室内、天气 | 有 | `t3d-pano`、`t3d-particle`、示例、weather | `GaussianSplat`（addon，含 PLY / SPZ / glTF 加载）、计算节点、`exponentialHeightFogFactor` | 无 | 按项选择 | M4.8 |
+| 全景、高斯泼溅、粒子、假室内 | 有 | `t3d-pano`、`t3d-particle`、示例 | `GaussianSplat`（addon，含 PLY / SPZ / glTF 加载）、计算节点 | 高斯泼溅第一期 ✅ | 按项选择 | M4.8 |
+| 天气（雨雪、雾与能见度、湿润 / 积雪、闪电） | 有（雨雪） | weather 示例 | 计算节点、`exponentialHeightFogFactor` / `densityFogFactor`（Y 轴朝上，ECEF 下不能直接用） | 只有云壳与体积云 | 自研（API 形态借鉴 ArcGIS 的 `environment.weather`，表面效果借鉴 Lagarde 的湿润材质） | M4.10 |
 | 帧图、帧快照 | — | zenfg（FrameGraph + Snapshot） | `Inspector`（addon：CPU / GPU 时间、时间线、TSL 图）；r187 `renderer.drawingPipeline` | 状态栏统计 | 基于 Inspector 扩展；FrameGraph 仍只评估 | M5 |
 | 点位标注 | 顶牌、点位聚合 | — | —（HTML 层自研） | **已完成**：8 种样式、规则、聚合 | 自研 | [markers.md](markers.md) |
 | 地球瓦片调度 | — | — | — | **已完成**：借鉴 CesiumJS 的选择记忆、不丢细节、象限填充 | 自研 | [tile-loading.md](tile-loading.md) |
@@ -796,12 +800,176 @@ IoT 数据管线（M4.5，E4）优先，它解锁场强图（M4.1）和高频数
   - 后续：对齐工具、绑定图层按预算卸载、通用层级节点（二期余项）、3D Tiles 内嵌泼溅与更多格式（三期）、深度预通道与测量（四期），见 splats.md §11。
 - 粒子：用 TSL 计算节点实现，配置格式参考 t3d-particle 的 JSON schema，以后可以做编辑器。
 - 夜景假室内：建筑外立面用室内映射（图集网格、进深、随机亮灯），配合昼夜光照。
-- 天气：雨、雪、高度雾（three 已有 `exponentialHeightFogFactor`）。
+- 天气：2026-12-15 单列为 M4.10（调研、方案与分期见下文）。
 
 **M4.9 局部场景（沙盘模式）**（✅ 2026-11-18；设计稿 2026-11-17）
 
 - 只显示一块区域（圆、矩形、多边形，或某个 3D Tiles 图层的范围）内的地形、影像和 3D Tiles，区域外不画、不加载；边缘可以画侧壁做成沙盘，也可以做成悬浮地块；背景换成展台天空；相机围绕区域活动。参考效果是 three-geo。
 - 做法：地球瓦片在可见性测试里按区域剔除，跨边界的瓦片换成带 `maskNode` 的共享裁剪材质；3D Tiles 用屏蔽插件加遮罩节点；区域坐标矩阵每次绘制在 CPU 上用 float64 计算（`onObjectUpdate`）。方案比较、交互、API 草案和分期见 [local-scene.md](local-scene.md)。
+
+### M4.10 天气（2026-12-15 调研并单列；未开工）
+
+目标：园区、城市孪生大屏常用的天气状态（晴、多云、阴、雨、暴雨、雪、雾）。宿主设定一个整体的天气，云、雾、降水、地表外观跟着一起变，状态之间平滑过渡。只做画面，不做气象模拟。
+
+#### 调研：现有方案对照
+
+"核实"一列：✅ 表示本次（2026-12-15）检索时对照过官方文档或源码；📚 表示公开的经典资料，本次没有重新核对原文，落地前要读原文。
+
+| 来源 | 做法 | 借鉴 / 避开 | 核实 |
+| --- | --- | --- | --- |
+| ArcGIS Maps SDK for JavaScript（`SceneView.environment.weather`） | 五种天气类型 `sunny` / `cloudy` / `rainy` / `snowy` / `foggy`，可以写类型字符串，也可以用类实例；每种只有一两个 0–1 的参数：`RainyWeather.precipitation`（默认 0.5）、`FoggyWeather.fogStrength`（默认 0.5）、`cloudCover`；`SnowyWeather.snowCover: 'enabled' \| 'disabled'`（4.24 / 4.25 起，默认关），**积雪不画在贴地图层和瓦片图层上**；有现成的 Weather 组件（`arcgis-weather`，4.28），只支持 3D | **API 形态照它**：天气是一个整体状态，预设加少量强度参数，宿主不用分别调云、雾、粒子。它的积雪只盖 3D 对象，地表瓦片不变白；我们的地球瓦片有地形法线，可以按坡度盖雪（见下文"表面"） | ✅ |
+| Mapbox GL JS v3.9+（`map.setRain()` / `setSnow()`，实验性） | 屏幕空间的降水，跟着相机走；属性有 `density`、`intensity`、`color`、`opacity`、`vignette`、`direction`、`droplet-size`、`distortion-strength`、`center-thinning`；可以用缩放级别表达式控制淡入（例子里在 11–13 级之间淡入）；移动端 SDK 11.9 起同样有 | 参数命名和两项细节可以借鉴：**`center-thinning`**（屏幕中心变稀，不挡主体）、**按相机高度淡入**（全球视角下看不到雨）。它是屏幕空间的效果，没有遮挡、不认地物 | ✅ |
+| CesiumJS 及国内基于它的平台 | 官方没有天气。社区做法有两种：一种是 `PostProcessStage` 全屏着色器（多从 Shadertoy 改来），另一种是 `ParticleSystem`（Sandcastle "Particle System Weather"）；再用 `scene.fog` 的密度和最低亮度、`skyAtmosphere` 配合。风向要自己实现；粒子版换视角时会变形或消失，所以平台多改用全屏着色器 | **避开**：全屏 2D 雨和场景无关，没有深度和视差，相机转动时雨不跟着转，俯视时还在竖直往下落，室内也照样下雨。这正是这类平台常见的毛病，本方案的降水放在世界空间里。社区着色器多来自 Shadertoy，许可大多不明或是非商用（CC BY-NC-SA），**不能复制** | ✅ |
+| three.js r187 | `src/nodes/fog/Fog.js`：`rangeFogFactor`、`densityFogFactor`、`exponentialHeightFogFactor(density, height)`（取 `positionWorld.y`，**假定 Y 轴朝上**）、`fog(color, factor)` 配合 `scene.fogNode`。示例 `webgpu_compute_particles_rain` / `_snow` 用计算节点更新粒子 | 雾的公式可以参考，但不能直接用：ECEF 下高度不是 y；`scene.fogNode` 会作用到注记、云、展台等所有材质（M3.5 已经因此不用它）。计算节点粒子只在 WebGPU 上有，WebGL 要回退 | ✅（源码在 `node_modules`）；示例的碰撞做法没有核实 |
+| Unreal 的天气插件（Ultra Dynamic Weather 等） | 湿润、积雪做成材质函数，挂到需要的材质上；遮挡（屋檐下不湿、不下雨）用**相机周围的遮挡图**（俯视深度），远处屋顶用距离场；表面层的参数有湿度、积水、雨滴涟漪、积雪覆盖 | 表面效果做成"共享节点挂进材质"，和本仓库空气透视、楼层 AO 的做法一致；遮挡图和日照阴影的仅深度图是同一种设施 | ✅（论坛和商店页，不是官方文档） |
+| ThingJS（本地分析 `temp/thingjs/`）、t3d 生态的 weather 示例 | ThingJS 运行时有雨雪；t3d 的示例没有细读 | 只当作功能清单的参照 | 只读过本地分析 |
+| Lagarde，"Water drop" 系列（2012–2013，其中 3a / 3b 讲基于物理的湿润表面，4a 讲湿润世界的反射） | 湿润 = 漫反射变暗（与材质孔隙率有关）+ 粗糙度降低；积水处表面光滑、更暗、镜面更强 | 湿润材质的参数关系照它 | 📚（本次只核实了文章标题） |
+| Jensen、Legakis、Dorsey，"Rendering of wet materials"（EGWR 1999） | 积水让路面更暗、镜面更强（空气 / 水界面光滑） | 同上，作为物理依据 | ✅（摘要） |
+| Tatarchuk，"Artist-directable real-time rain rendering in city environments"（ATI ToyShop，2006）；Tariq，NVIDIA "Rain" DX10 示例（2007）；Garg & Nayar 的雨痕外观库（2006） | 近处是粒子雨痕（雨痕贴图按光照方向取样），远处是滚动的雨幕层；溅水、湿润、积水 | 近处粒子 + 远处雨幕的分层结构；雨痕亮度按光照方向 | 📚 |
+| Wronski，"Volumetric fog"（Assassin's Creed IV，2014）；Hillaire，Frostbite 的统一体积渲染（2015） | 视锥体素（froxel）里积分雾的散射，能表现灯光在雾里的光柱 | 三期才需要（目前场景里没有局部光源） | 📚 |
+| Koschmieder 定律 | 能见度 V（对比度降到 2%）与消光系数的关系：β = −ln 0.02 / V ≈ 3.912 / V | 宿主按"能见度多少米"设雾，物理意义明确，也能直接对接气象数据 | 📚（教科书公式） |
+
+结论：
+
+- **API** 学 ArcGIS（天气预设加少量强度参数）。
+- **降水**在世界空间里做：雨雪分层，被遮挡的地方不下，室内不下，跟风和相机运动有关。全屏 2D 的方案不采用。
+- **雾**并进现有的空气透视积分里，不用 `scene.fogNode`。
+- **表面效果**（湿润、积雪）做成共享节点挂进材质。
+
+#### 本仓库的约束（直接决定做法）
+
+- **精度**：粒子不能用 ECEF 坐标。在相机周围放一个以 ENU 为坐标系的盒子，粒子位置在着色器里按"种子 + 速度 × 时间 − 盒子原点的位移"对盒子边长取模，CPU 上只用 float64 算盒子原点的位移（与体积云的"风位移"相同的做法）。不需要每帧上传缓冲，WebGL 和 WebGPU 走同一条路径，不依赖计算节点。
+- **雾不能用 `scene.fogNode`**：雾的消光乘进 `applyAerialPerspective`，地球瓦片和天空走各自的大气路径；所有挂了 `aerialPerspectiveOutputNode()` 的材质（建筑、设备、3D Tiles）因此自动带雾。注记、展台、描边遮罩不受影响。
+- **合成顺序**：体积云在 linear 阶段按场景深度合成（`order = -50`）。降水如果在场景 pass 里画，又不写深度，看向云时近处的雨会被云盖住。所以降水做成 linear 阶段、排在云之后的 pass（`order` 大于 -50），在着色器里和场景深度比较（软边），雨落在云和雾之前，远处的雨点再按雾衰减。
+- **帧率**：降水在动时声明需要的帧率（同动态特效的 `frameRate`，默认 30，可调），不要每帧 `requestRender()`。暂停后画面照常静止并超采样（AGENTS.md §4"帧率与静止超采样"）。
+- **拾取、阴影、OIT**：降水不进拾取缓冲，不投影，不进 OIT 标记。
+- **共享节点**：天气参数全部做成 uniform，天气开关和变化都不重编材质；关掉时的代价是一次 uniform 分支。纹理采样放在统一控制流里（AGENTS.md §3.3）。
+- **楼层 AO 的 `colorNode` 冲突**：接收 AO 的材质已经占用了 `colorNode`（AGENTS.md §4），湿润、积雪都要改反照率，所以要和 AO 写进同一个共享的颜色节点构建函数，不能各设各的。这是二期最大的结构风险。
+- **分层**：新目录 `src/weather/`，依赖 core、atmosphere、lighting、post、clouds（与 clouds 同级偏上），由 viewer 组装。新增一条依赖方向要改 `scripts/check-layers.mjs` 的 `ALLOWED` 并在提交说明里写理由。
+- **入口体积**：主入口离预算只剩不到 1%（P1.6）。雾和表面节点必须进主入口（要改共享的输出节点）；降水粒子可以放主入口，也可以放子路径 `terra-viewer/effects`。**待维护者决定**，建议雾和表面进主入口，降水跟着进主入口，同时调预算（降水是天气的核心，拆开后宿主要接两个入口）。
+
+#### 方案
+
+**1. 天气状态与 API（`viewer.weather`，草案）**
+
+```ts
+viewer.weather.set({
+  preset: 'clear' | 'cloudy' | 'overcast' | 'rain' | 'storm' | 'snow' | 'fog', // 先套预设，下面的字段再覆盖
+  precipitation: 0.6,           // 0–1，降水强度
+  precipitationType: 'rain',    // 'rain' | 'snow'
+  visibility: 3000,             // 能见度，米（Koschmieder 定义，对比度降到 2% 的距离）
+  fogHeight: 300,               // 雾层的标高，米（指数高度雾的衰减高度），Infinity 为均匀雾
+  wetness: 0.8,                 // 0–1，地表湿润（二期）
+  snowCover: 0,                 // 0–1，积雪覆盖（二期）
+  wind: { speed: 6, heading: 60 }, // 米/秒、自北顺时针的度；与体积云共用一份
+  lightning: 0,                 // 每分钟的闪电次数（二期）
+}, { duration: 8 });            // 过渡时长，秒
+```
+
+- 预设表是纯函数（`weatherPreset(name) → 完整参数`），会同时改云：`coverage`（阴 0.95、雨 0.85）、体积云的 `base` / `thickness` / `density`，降雨时云底降低。过渡在 CPU 上对所有标量插值，每帧写 uniform，过渡期间算"在动"。
+- 风只有一份：`weather.wind` 写到体积云的 `windSpeed` / `windHeading`。降水的倾斜方向和云的移动方向一致。
+- 宿主可以只用预设，也可以逐项改；`get()` 返回补全后的参数。会改变画面的 setter 通知 viewer（AGENTS.md §4）。
+
+**2. 雾与能见度**
+
+- 消光系数 β₀ = 3.912 / V，高度分布 β(h) = β₀ · exp(−(h − h₀) / H)，H 就是 `fogHeight`，h₀ 是相机正下方的地面高度（`surfaceHeight`）。沿视线的光学厚度用解析积分（虚幻引擎指数高度雾的公式）：τ = β(h_cam) · d · (1 − e^(−k)) / k，其中 k = Δh / H，Δh 是视线上的高度变化（雾的作用范围在几十公里以内，按相机处的切平面近似高度足够）。透射率 T = e^(−τ)。
+- 雾的颜色：天光 SH 的 L0 项（`skyProbe`，已有），加上太阳透射率 × Henyey-Greenstein 相函数（g ≈ 0.7，太阳方向有一圈亮晕），再乘云量带来的变暗（见第 3 点）。结果：`color × T + fogColor × (1 − T)`，叠在空气透视之后。
+- 天空：像素按"雾层厚度内的路径长度"衰减，地平线附近变成雾色，天顶不受影响。
+- 体积云：合成时按云距离乘同一个透射率，雾里看不到远处的云。
+- 高斯泼溅：`colorNode` 里乘同一个雾（泼溅不挂空气透视，但大雾里不衰减会很突兀）。
+- **加载联动（收益最大的一项）**：能见度以外的东西看不见，地球的 `fogScreenSpaceErrorFactor` 和 3D Tiles 的 `lodPolicy` 都按能见度放宽误差，远处少加载。CesiumJS 的雾化 SSE 就是这个思路，本仓库已经有地平线版本（tile-loading.md §5）。
+- 不做 froxel 体积雾（没有局部光源，留到三期）。
+
+**3. 云量带来的变暗（阴天）**
+
+大气模型只有晴空。蓝天下面下雨，是 Cesium 类天气效果最不真实的地方。所以按云量（云壳 `coverage` × 体积云覆盖）：
+
+- 太阳直射光额外削弱（体积云的云影只盖近处）；
+- 天空颜色向灰色混合（按亮度保持相近），天光 SH 跟着重算（`AtmosphereLighting` 现有的重算阈值上加一个云量阈值）；
+- 地球瓦片的直射项乘同一个系数。
+
+这一项不依赖降水，阴天预设就用得上。
+
+**4. 降水**
+
+- **分层**：
+  - 近处：相机周围的盒子，雨约 ±25 m，雪约 ±40 m，用实例化的面片画雨痕 / 雪花。数量按档位：`low` 4k、`medium` 16k、`high` 32k、`ultra` 64k，计入 `GpuProfile` 的新字段 `weather`。
+  - 远处：2–3 层以相机为中心的圆柱面"雨幕"，贴滚动的雨痕噪声，用很低的代价补足远处的密度，按雾衰减。
+- **雨痕方向和长度**：取相对速度 v = 下落速度 + 风 − 相机速度（相机速度由 FrameLoop 的相机位移给出），长度 = |v| × 曝光时间（约 1/60 s），面片沿 v 在屏幕上拉伸。这样相机前进时雨迎面而来，俯视时雨点朝远处收拢。
+- **雪**：下落速度约 1 m/s，加两个频率的正弦扰动（飘），雪片大小随距离做透视，近处可以做景深般的软边。
+- **光照**：亮度 = 天光 L0 + 太阳 × 相函数（逆光时雨痕亮），乘云量变暗。雨痕的透明度很低，靠数量和亮度可见。
+- **淡入淡出**：
+  - 相机高度：在云底以下才显示，云底到 2 倍云底之间淡出。全球视角下没有降水（同 Mapbox 按缩放级别淡入）。
+  - 屏幕中心变稀（`centerThinning`，借鉴 Mapbox），默认 0.3。
+- **室内不下雨**：进入楼层及以下层级时自动隐藏降水，语义同层级绑定的 `'outside'`（indoor-bim.md §6.5），直接用 `indoor.bindings` 实现，不另写判断。
+- **遮挡（二期）**：相机周围 ±50 m 的俯视仅深度图（256² / 512²，按档位），只画建筑树（`indoor.root`），3D Tiles 可选。粒子在遮挡面以下就丢弃，于是屋檐、连廊下不下雨。复用 `SunShadows` 的设施：自管的仅深度渲染目标、CPU float64 矩阵；只在相机移出半个范围或建筑内容变化时重画，静止时不画。按 AGENTS.md §7，这张深度纹理要挂在渲染目标上，尺寸不变。
+- **区域性（三期）**：开体积云时，降水强度乘相机处天气图的 `presence`，云下才下雨；远处在体积云的步进里，于云底以下加"雨柱"的密度（天气图 presence 高的地方），从高处能看到局部的降雨。
+- **镜头雨滴（三期，可选）**：display 阶段的后期效果。Shadertoy 上常见的 "Heartfelt" 一类是非商用许可，只能自己写。
+
+**5. 表面：湿润、积水、积雪（二期）**
+
+- **湿润**（照 Lagarde 的关系）：反照率 × mix(1, 0.45, wetness × 孔隙率)，粗糙度 → mix(r, 0.15, wetness)。孔隙率先按材质类别给默认值（混凝土高、金属玻璃为 0），以后可以从建筑文档的类别读。
+- **积水**：平坦度 smoothstep(0.95, 0.99, N·up) × 低频噪声 × wetness；积水处法线拉平、粗糙度接近 0、反照率更暗；下雨时叠加涟漪法线（程序生成的同心环，按时间相位）。没有环境贴图，反射只有太阳高光加天光 SH；平面反射或 SSR 不在本项。
+- **积雪**：mask = smoothstep(0.4, 0.85, N·up) × snowCover × 噪声，反照率混向 0.9、粗糙度 0.8。近处用遮挡图挡掉屋檐下，远处只看法线。没有法线的倾斜摄影用位置的屏幕导数求面法线（`SunShadows` 里已有同样的写法）。
+- **作用范围**：
+  - 建筑和设备（`MeshStandardNodeMaterial`）：改颜色和粗糙度。
+  - 3D Tiles（多数是无光照的倾斜摄影）：只做变暗和积雪，湿润时加一个太阳高光项。
+  - 地球瓦片（自己算光照的 `MeshBasicNodeMaterial`）：按地形法线积雪，影像变暗。ArcGIS 不给瓦片图层盖雪，这里可以做得更好，但影像里的树和屋顶会一并按坡度变白，要看效果再定默认值。
+- **实现**：`weather/surfaceNodes.ts` 提供共享的颜色和粗糙度节点构建函数，与 `FloorOcclusion` 的 AO 颜色节点合成在一起（见上文约束），材质构建处统一挂上。
+
+**6. 闪电（二期）**
+
+- 一次闪电持续 100–200 ms，分成 2–3 次闪烁：
+  - 全局天光短暂增强；
+  - 体积云里随机位置的一个点光源（在云步进里加一项，按距离衰减）；
+  - 可选的闪电几何：中点位移加分叉的折线，用动态特效的屏幕像素宽线（`terra-viewer/effects` 的 `Lines` 的做法）。
+- 时间由种子伪随机生成，可以复现。每次闪烁是一个变化信号，不让画面一直全帧率。
+- SDK 不放声音：给出 `weather` 的 `lightning` 事件，雷声由宿主自己播。
+
+**7. 接入真实天气数据**
+
+- SDK 不访问任何天气服务（凭证与合规，AGENTS.md §3.9），只提供纯函数 `weatherFromObservation({ code, precipitationMm, visibilityM, windSpeed, windDirection, cloudCover })`，把 WMO 天气代码和观测值映射成 `WeatherOptions`。
+- 演示应用和示例可以接一个免密钥的公开接口（Open-Meteo 一类）演示，许可和署名要先核实再用。
+- 降雨雷达图是影像叠加层，由宿主按服务条款接入，不进 SDK 预设。
+
+#### 分期
+
+| 期 | 内容 | 规模 |
+| --- | --- | --- |
+| 一 | `viewer.weather`（预设、逐项覆盖、过渡、风统一）；雾与能见度（空气透视、天空、地球、体积云、泼溅）及加载联动；阴天变暗；雨雪的近处粒子和远处雨幕、相对速度、相机高度淡入、室内自动隐藏；档位字段；演示面板与 `?weather=` 参数；示例 `examples/weather`、手册新章节；纯函数单测 | 中（约 6–8 人日） |
+| 二 | 降水遮挡图；湿润、积水、涟漪、积雪（建筑、3D Tiles、地球），与楼层 AO 的颜色节点合并；闪电；`weatherFromObservation` | 中到大（约 8–10 人日） |
+| 三 | 体积云里的雨柱与按天气图的区域降水、镜头雨滴、多块天气区域、froxel 体积雾 | 按需求 |
+
+#### 验收
+
+- **单测**（`tests/weather.test.ts`）：
+  - Koschmieder 换算；
+  - 指数高度雾的解析积分对照数值积分（含 Δh → 0 的极限）；
+  - 预设完整性，过渡插值的端点和单调性；
+  - 粒子盒子取模在原点平移下连续（相机移动时粒子不跳）；
+  - 相对速度和雨痕方向；
+  - 相机高度淡入；
+  - WMO 代码映射。
+- **浏览器**（WebGPU 与 WebGL2）：
+  - 能见度：在距离 V 处放一块黑白靶，读回像素，对比度约 2%；
+  - 有风时雨的倾斜方向和体积云移动方向一致；
+  - 进入楼层后没有降水，返回后恢复；
+  - 看向云时近处的雨在云前；
+  - 暂停后静止并完成超采样；
+  - 拾取结果和不开天气时相同；
+  - 控制台无错误。
+- **性能**（1080p，`medium` 档）：一期降水 + 雾的 GPU 开销 ≤ 0.6 ms（独显），集显上单独记录；大雾时远处瓦片请求数明显减少（记录开启前后到 idle 的请求数）。
+- **冒烟**：演示应用加一个 `?weather=rain` 的用例（软件渲染下粒子数用 `low` 档）。
+
+#### 参考链接（2026-12-15 检索）
+
+- ArcGIS：[RainyWeather](https://developers.arcgis.com/javascript/latest/api-reference/esri-views-3d-environment-RainyWeather.html)、[SnowyWeather](https://developers.arcgis.com/javascript/latest/api-reference/esri-views-3d-environment-SnowyWeather.html)、[FoggyWeather](https://developers.arcgis.com/javascript/latest/references/core/views/3d/environment/FoggyWeather/)、[示例 scene-weather](https://developers.arcgis.com/javascript/latest/sample-code/scene-weather/)、[arcgis-weather 组件](https://developers.arcgis.com/javascript/latest/references/map-components/arcgis-weather)
+- Mapbox：[雨的示例](https://docs.mapbox.com/mapbox-gl-js/example/rain/)、[雪的示例](https://docs.mapbox.com/mapbox-gl-js/example/snow/)、[样式规范 rain](https://docs.mapbox.com/style-spec/reference/rain/)
+- CesiumJS 社区：[Cesium weather effects（论坛）](https://community.cesium.com/t/cesium-weather-effects/39283)、[Raindrop effect in CesiumJS](https://community.cesium.com/t/raindrop-effect-in-cesiumjs/28849)、[PostProcessStage 雨雪（CSDN）](https://blog.csdn.net/qq_35956444/article/details/129367602)
+- three.js：本仓库 `node_modules/three/src/nodes/fog/Fog.js`（r187）；[论坛：雨滴碰撞的做法](https://discourse.threejs.org/t/making-rain-drop-collision/66226)
+- Unreal 插件的遮挡与表面层：[Weather Dynamics](https://forums.unrealengine.com/t/timursibatov-weather-dynamics-dynamic-weather-snow-rain-storms-accumulation/2851892)、[Orbit: Weather & Seasons](https://forums.unrealengine.com/t/orbit-weather-seasons-bp/64573/99)
+- 湿润材质：[Jensen 等，Rendering of wet materials](https://graphics.cs.yale.edu/publications/rendering-wet-materials)、[Lagarde 雨的系列（目录）](https://3dvf.com/actualite-5676-sebastien-lagarde-simulation-pluie-en-jeu-video-html/)、[Real-time wetting of porous media](https://hal.archives-ouvertes.fr/hal-01026512)
+- 📚 项（Tatarchuk 2006、Tariq 2007、Garg & Nayar 2006、Wronski 2014、Hillaire 2015、Lagarde 原文）本次检索额度用完，没有取得链接，落地前补上。
 
 ### M5 工程与工具（持续）
 
@@ -839,6 +1007,10 @@ flowchart LR
   D --> F["M4.1 场强图"]
   D --> T["M4.6 高频数值标签"]
   M["M3.8 楼层按需加载"] --> E
+  PP --> W["M4.10 天气"]
+  VC["体积云（已完成）"] --> W
+  SH["M3.9 日照阴影（仅深度图设施）"] -.-> W
+  AO["M3.4 楼层 AO（颜色节点合并）"] -.-> W
 ```
 
 原定的执行顺序（M0 → M1.5 → M1.1 → M1.2 / M1.3 / M1.4 → M1.6 → M3.6 → M2.1 → M2.2 / M2.3）已全部走完。之后的顺序以 §0.2 为准：P0 迁移收尾 → P1 首发就绪（S5–S8 余项）→ P2 嵌入体验（空闲降帧、加载与错误事件、楼层按需加载、要素拾取已完成；完全停帧随 P3.3 落地）→ P3 画质（P3.1–P3.6 已完成，M3.7 按需求）/ P4 孪生数据按需求排期。上图的依赖关系仍然有效。
