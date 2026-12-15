@@ -37,6 +37,7 @@ import {
 import { Fn, If, abs, cross, dFdx, dFdy, dot, float, min, mix, normalLocal, normalize, output, positionLocal, sign, smoothstep, sqrt, texture, uniform, vec2, vec4 } from 'three/tsl';
 import { MeshBasicNodeMaterial, type WebGPURenderer } from 'three/webgpu';
 import { applyAerialPerspective } from '../atmosphere/AtmosphereNodes';
+import { directSunFactor } from '../atmosphere/medium';
 import type { TSLNode } from '../core/tsl';
 import { bindSunOcclusion, sunOcclusionFactor, type SunOcclusionMap } from './sunOcclusion';
 import { fitSunShadow, sameFit, shadowCameraMatrix, sunShadowStrength, type ShadowCaster, type ShadowFit, type ShadowView } from './shadowFit';
@@ -197,7 +198,8 @@ export function unlitShadowOutputNode(): TSLNode {
   const factor = sunShadowFactor();
   unlitOutput = Fn(() => {
     const color = vec4(output);
-    const dim = mix(1 - UNLIT_SHADOW, 1, factor);
+    // A sky cover (weather) takes the direct sun away too.
+    const dim = mix(1 - UNLIT_SHADOW, 1, factor.mul(directSunFactor()));
     return applyAerialPerspective(vec4(color.rgb.mul(dim), color.a));
   })();
   return unlitOutput;

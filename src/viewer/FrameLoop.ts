@@ -347,7 +347,7 @@ export class FrameLoop {
     const up = this.viewer.ellipsoid.geodeticNormal(cam.position, _v);
     cameraDirection(cam.quaternion, _dir);
     const ground = this.viewer.state.showGlobe ? (this.viewer.globe.getHeight(this.viewer.state.cameraCarto.longitude, this.viewer.state.cameraCarto.latitude) ?? 0) : this.viewer.state.viewGround;
-    return { altitude: Math.max(1, this.viewer.state.cameraCarto.height - ground), viewDotUp: _dir.dot(up) };
+    return { altitude: Math.max(1, this.viewer.state.cameraCarto.height - ground), viewDotUp: _dir.dot(up), fogExtinction: this.viewer.environment.loadingExtinction };
   }
 
   private updateClipPlanes(): void {

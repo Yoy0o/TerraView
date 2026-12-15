@@ -205,10 +205,13 @@ export { SunShadows } from './lighting/SunShadows';
 export type { SunShadowOptions } from './lighting/SunShadows';
 export type { SunOcclusionMap } from './lighting/sunOcclusion';
 
-// ---------------------------------------------------------------- atmosphere (clouds: terra-viewer/weather)
+// ---------------------------------------------------------------- atmosphere, fog and sky cover (weather: terra-viewer/weather)
 export { aerialScatteringAlong, atmosphereUniforms } from './atmosphere/AtmosphereNodes';
 export type { ScatteringResult } from './atmosphere/AtmosphereNodes';
 export { shIrradiance } from './atmosphere/atmosphereModel';
+export { AtmosphereFog, FOG_DEFAULTS, fogAlong, mediumUniforms } from './atmosphere/medium';
+export type { FogOptions } from './atmosphere/medium';
+export { extinctionForVisibility, visibilityForExtinction } from './core/fogMath';
 
 // ---------------------------------------------------------------- core
 export { Ellipsoid, cartographic } from './core/Ellipsoid';

@@ -6,7 +6,7 @@ import type { Ellipsoid } from '../core/Ellipsoid';
 import { TerraViewError } from '../core/errors';
 import { gpuProfile, type TilesQuality } from '../core/gpuProfile';
 import type { LevelBindingOptions } from '../indoor/levelBinding';
-import { createAdaptiveErrorState, stepAdaptiveError, tilesFalloffDensity } from './lodPolicy';
+import { combinedFalloff, createAdaptiveErrorState, stepAdaptiveError, tilesFalloffDensity } from './lodPolicy';
 import type { ResolvedRegion } from '../region/region';
 import { applyTexturePolicy, NodeFadeMaterialManager, NodeMaterialPlugin, setObjectClipped, type NodeMaterialLibrary } from './nodeMaterials';
 import { RegionMaskPlugin } from './regionMaskPlugin';
@@ -107,6 +107,8 @@ export interface TilesViewState {
   altitude: number;
   /** Cosine of the angle between the view direction and the local vertical (-1 = straight down). */
   viewDotUp: number;
+  /** Extinction of the viewer's fog at the camera, 1/m (M4.10; 0 or absent without fog): what it hides loads coarser. */
+  fogExtinction?: number;
 }
 
 /** Memory and level-of-detail state of a tileset (bytes are the tile renderer's estimates). */
@@ -380,8 +382,10 @@ export class Tiles3DLayer {
     const tiles = this.tiles;
     const target = this.errorTarget * this.quality.errorTargetScale * this.adaptive.scale;
     tiles.errorTarget = target;
-    tiles.errorFalloff = this.errorFalloff * target;
-    tiles.errorFalloffDensity = view && this.errorFalloff > 0 ? tilesFalloffDensity(view.altitude, view.viewDotUp) : 0;
+    const oblique = view && this.errorFalloff > 0 ? tilesFalloffDensity(view.altitude, view.viewDotUp) : 0;
+    const falloff = combinedFalloff(oblique, this.errorFalloff, view?.fogExtinction ?? 0);
+    tiles.errorFalloff = falloff.falloff * target;
+    tiles.errorFalloffDensity = falloff.density;
     tiles.update();
 
     const internals = tiles as unknown as TilesInternals;

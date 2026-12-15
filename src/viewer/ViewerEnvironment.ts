@@ -1,12 +1,15 @@
 /**
  * Environment of a viewer for the frame (`GeoViewer` frame loop, and renders outside it): the
  * sun and atmosphere uniforms, stars, the sun and sky lights of buildings and 3D Tiles (from
- * the CPU atmosphere model while lighting is on, M3.5) and the input of the sun shadow fit (M3.9).
+ * the CPU atmosphere model while lighting is on, M3.5), the input of the sun shadow fit (M3.9), and
+ * the fog and sky cover (M4.10) with what they change on the CPU side (lights, stars, loading).
  */
 import { LinearSRGBColorSpace, Matrix4, Vector3, type DirectionalLight, type HemisphereLight, type LightProbe, type PerspectiveCamera } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import { AtmosphereLighting, type AtmosphereLight } from '../atmosphere/AtmosphereLighting';
 import { atmosphereUniforms, Z_SCALE } from '../atmosphere/AtmosphereNodes';
+import { bindMedium, coveredSkyLight, fogAtPoint, shAverage, type AtmosphereFog } from '../atmosphere/medium';
+import { extinctionAt, fogTransmittance } from '../core/fogMath';
 import type { StarField } from '../atmosphere/Stars';
 import type { Ellipsoid } from '../core/Ellipsoid';
 import { DEG2RAD, smoothstep } from '../core/math';
@@ -35,6 +38,7 @@ export interface EnvironmentHost {
   readonly skyLight: HemisphereLight;
   readonly skyProbe: LightProbe;
   readonly shadows: SunShadows;
+  readonly fog: AtmosphereFog;
 }
 
 /**
@@ -48,6 +52,11 @@ const _dir = new Vector3();
 const _lightPoint = new Vector3();
 const _shadowOrigin = new Vector3();
 const _shadowUp = new Vector3();
+const _offset = new Vector3();
+/** The undulation frame of the fog is anchored again when the camera gets this far from it (meters). */
+const NOISE_ANCHOR_RANGE = 50_000;
+/** Distance a sky ray is followed through the fog for the stars (meters, as the sky's). */
+const STAR_FOG_DISTANCE = 150_000;
 
 export class ViewerEnvironment {
   /** Sun color and sky light at the view from the CPU atmosphere model (M3.5). */
@@ -55,6 +64,19 @@ export class ViewerEnvironment {
 
   /** Buildings casting sun shadows this frame (reused). */
   private readonly shadowCasters: (ShadowCaster & { matrix: Matrix4 })[] = [];
+
+  /** Sky cover the light probe was last written with (it changes the SH). */
+  private probeCover = -1;
+  /** Anchor and axes of the fog's undulation frame (ECEF, float64). */
+  private readonly noiseAnchor = new Vector3();
+  private readonly noiseEast = new Vector3(1, 0, 0);
+  private readonly noiseNorth = new Vector3(0, 1, 0);
+  private noiseAnchored = false;
+  /**
+   * Extinction of the fog at the camera for the loading (1/m, physical visibility; 0 without fog):
+   * read by the globe and the 3D Tiles layers this frame.
+   */
+  loadingExtinction = 0;
 
   constructor(private readonly viewer: EnvironmentHost) {}
 
@@ -98,7 +120,8 @@ export class ViewerEnvironment {
       this.viewer.sunLight.position.copy(sun);
       const light = this.updateAtmosphereLight(sun);
       this.viewer.sunLight.color.setRGB(light.sunColor[0], light.sunColor[1], light.sunColor[2], LinearSRGBColorSpace);
-      this.viewer.sunLight.intensity = light.sunIntensity;
+      // A sky cover takes the direct sun away (and gives part of it back through the probe).
+      this.viewer.sunLight.intensity = light.sunIntensity * (1 - this.viewer.state.skyCover);
       this.viewer.skyProbe.intensity = 1;
       // A little fill at night so interiors stay readable (the sky alone gives next to nothing).
       this.viewer.skyLight.intensity = NIGHT_FILL * (1 - smoothstep(-0.15, 0.2, sunAltitude));
@@ -117,6 +140,46 @@ export class ViewerEnvironment {
     this.viewer.skyLight.position.copy(up);
     this.viewer.skyLight.updateMatrixWorld();
     this.updateShadows(sun);
+    this.updateMedium(cam.position, up, sun, height);
+  }
+
+  /**
+   * Binds the fog and the sky cover (shared uniforms, medium.ts) and applies them on the CPU
+   * side: the stars fade behind them, and the loading learns how far the fog lets one see.
+   */
+  private updateMedium(camera: Vector3, up: Vector3, sun: Vector3, height: number): void {
+    const fog = this.viewer.fog;
+    const cover = this.viewer.state.skyCover;
+    const options = fog.get();
+    if (!this.noiseAnchored || this.noiseAnchor.distanceTo(camera) > NOISE_ANCHOR_RANGE) {
+      // Rare jumps of the undulation pattern (a long flight) instead of axes that turn with the camera.
+      this.noiseAnchor.copy(camera);
+      this.viewer.ellipsoid.eastNorthUp(camera, this.noiseEast, this.noiseNorth, _offset);
+      this.noiseAnchored = true;
+    }
+    _offset.subVectors(camera, this.noiseAnchor);
+    const light = this.light;
+    bindMedium({
+      fog,
+      cover,
+      cameraHeight: height,
+      cameraUp: up,
+      noise: { east: this.noiseEast, north: this.noiseNorth, x: _offset.dot(this.noiseEast), y: _offset.dot(this.noiseNorth) },
+      sunDirection: sun,
+      light: light ? { sunColor: light.sunColor, skyAverage: shAverage(coveredSkyLight(light.sh, cover, light.sunColor, light.sunMu)), sunMu: light.sunMu } : null,
+    });
+    const profile = { extinction: fog.pictureExtinction, referenceHeight: options.height, scaleHeight: options.scaleHeight };
+    if (profile.extinction > 0 || cover > 0) {
+      const zenith = profile.extinction > 0 ? fogTransmittance(profile, height, STAR_FOG_DISTANCE, height + STAR_FOG_DISTANCE) : 1;
+      this.viewer.stars.uniforms.visibility.value *= zenith * (1 - cover);
+    }
+    this.loadingExtinction = extinctionAt({ ...profile, extinction: fog.loadingExtinction }, height);
+    this.viewer.globe.fogExtinction = this.loadingExtinction;
+  }
+
+  /** The viewer's fog seen at a world point (CPU, for what has no fragment position: splat layers). */
+  fogAt(point: Vector3): { transmittance: number; radiance: [number, number, number] } {
+    return fogAtPoint(_offset.subVectors(point, this.viewer.camera.position));
   }
 
   /** Sun color and sky light at the view (`viewer.environmentState`), while lighting is on; null otherwise. */
@@ -179,8 +242,12 @@ export class ViewerEnvironment {
       const ground = this.viewer.state.showGlobe ? (this.viewer.globe.getHeight(c.longitude, c.latitude) ?? 0) : this.viewer.state.viewGround;
       p = this.viewer.ellipsoid.cartographicToCartesian(c.longitude, c.latitude, Math.max(ground, 0), _lightPoint);
     }
-    if (this.atmosphereLight.update([p.x, p.y, p.z], [sun.x, sun.y, sun.z])) {
-      this.atmosphereLight.current!.sh.forEach((rgb, i) => this.viewer.skyProbe.sh.coefficients[i].set(rgb[0], rgb[1], rgb[2]));
+    const cover = this.viewer.state.skyCover;
+    if (this.atmosphereLight.update([p.x, p.y, p.z], [sun.x, sun.y, sun.z]) || cover !== this.probeCover) {
+      const light = this.atmosphereLight.current!;
+      const sh = cover > 0 ? coveredSkyLight(light.sh, cover, light.sunColor, light.sunMu) : light.sh;
+      sh.forEach((rgb, i) => this.viewer.skyProbe.sh.coefficients[i].set(rgb[0], rgb[1], rgb[2]));
+      this.probeCover = cover;
     }
     return this.atmosphereLight.current!;
   }

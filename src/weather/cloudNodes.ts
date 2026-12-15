@@ -40,7 +40,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
-import { aerialScatteringAlong, atmosphereUniforms } from 'terra-viewer';
+import { aerialScatteringAlong, atmosphereUniforms, fogAlong } from 'terra-viewer';
 import type { TSLNode } from './tsl';
 import { CLOUD_SCALES, CLOUD_SHADOW_RANGE } from './volumetricCloudMath';
 
@@ -516,6 +516,11 @@ export function traceNodes(c: CloudShaderInputs, o: Origin, depth: TSLNode): { c
     If(has.and(atmosphereUniforms.atmosphereEnabled.greaterThan(0.5)), () => {
       const s = aerialScatteringAlong(dir, dCloud);
       color.assign(vec4(color.rgb.mul(s.transmittance).add(s.inscatter.mul(atmosphereUniforms.groundHaze).mul(color.a)), color.a));
+    });
+    If(has, () => {
+      // The viewer's fog between the camera and the clouds (weather; transmittance 1 without fog).
+      const f = fogAlong(dir, dCloud);
+      color.assign(vec4(color.rgb.mul(f.transmittance).add(f.radiance.mul(f.transmittance.oneMinus()).mul(color.a)), color.a));
     });
     colorOut.assign(color);
     metaOut.assign(vec4(dCloud.mul(0.001), z, 0, 1));

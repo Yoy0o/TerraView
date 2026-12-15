@@ -27,6 +27,7 @@ import {
 import { WebGPURenderer } from 'three/webgpu';
 import { mix, positionWorldDirection, vec3 } from 'three/tsl';
 import { atmosphereUniforms, skyColorNode } from '../atmosphere/AtmosphereNodes';
+import { AtmosphereFog } from '../atmosphere/medium';
 import { StarField } from '../atmosphere/Stars';
 import { cartographic, Ellipsoid, type Cartographic } from '../core/Ellipsoid';
 import { EventEmitter } from '../core/EventEmitter';
@@ -194,6 +195,13 @@ export class GeoViewer {
    * `lighting` is on and the sun is up (`enabled`, `intensity`, `softness`, `maxDistance`, `mapSize`).
    */
   readonly shadows: SunShadows;
+  /**
+   * @advanced Fog, mist and haze (M4.10): a participating medium with a visibility in meters
+   * and a density falling off with height (`set`, `get`; off by default). It veils the
+   * globe, the sky, buildings, 3D Tiles, splats and the volumetric clouds, and relaxes the loading
+   * of what it hides. Weather modules (`terra-viewer/weather`) drive it.
+   */
+  readonly fog: AtmosphereFog;
   /** Order-independent transparency of buildings and devices (M3.9; `orderIndependent`, `supported`, `active`). */
   readonly transparency: Transparency;
   /**
@@ -417,6 +425,7 @@ export class GeoViewer {
       this.requestRender();
     });
     this.updateSunCasting();
+    this.fog = new AtmosphereFog(() => this.requestRender());
     // Building and device surfaces (entity meshes and device batches) blend order-independently.
     this.postProcessing.oitTest = (object) => object.userData.entity !== undefined || (object as { isBatchMesh?: boolean }).isBatchMesh === true;
     this.transparency = new Transparency(
@@ -485,6 +494,7 @@ export class GeoViewer {
       skyLight: this.skyLight,
       skyProbe: this.skyProbe,
       shadows: this.shadows,
+      fog: this.fog,
       indoor: this.indoor,
       backdrop: this.backdrop,
       localScene: this.localScene,
@@ -506,6 +516,7 @@ export class GeoViewer {
       transcoderPath: options.transcoderPath ?? '',
       requestRender: () => this.requestRender(),
       wake: () => this.wake(),
+      fogAt: (point: Vector3) => this.environment.fogAt(point),
       flyToBBox: (bbox: [number, number, number, number], duration?: number) => this.flyToBBox(bbox, duration),
       flyToSphere: (sphere: Sphere, heading?: number, pitch?: number, duration?: number, options?: SphereFlightOptions) =>
         this.flyToSphere(sphere, heading, pitch, duration, options),
@@ -566,6 +577,23 @@ export class GeoViewer {
   /** Real sun position and day/night shading (otherwise imagery is shown unlit). */
   set lighting(v: boolean) {
     this.state.lighting = v;
+    this.requestRender();
+  }
+
+  /**
+   * @advanced Sky cover, 0–1 (default 0; M4.10): an overcast sky without drawing clouds. The
+   * direct sun gives way to diffuse light (globe, buildings, 3D Tiles), the sky and the haze turn
+   * grey, the sun disk and stars fade. For weather modules (`terra-viewer/weather` sets it from
+   * its cloud cover); takes effect with `lighting` on, except for the sky's color.
+   */
+  get skyCover(): number {
+    return this.state.skyCover;
+  }
+
+  set skyCover(v: number) {
+    const c = Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0;
+    if (c === this.state.skyCover) return;
+    this.state.skyCover = c;
     this.requestRender();
   }
 

@@ -2,6 +2,7 @@ import { DataTexture, SRGBColorSpace, Texture, Vector4 } from 'three';
 import { MeshBasicNodeMaterial, NodeMaterialInstance } from 'three/webgpu';
 import {
   attribute,
+  cameraWorldMatrix,
   clamp,
   dot,
   float,
@@ -15,6 +16,7 @@ import {
   normalize,
   normalLocal,
   positionGeometry,
+  positionView,
   renderGroup,
   select,
   smoothstep,
@@ -25,6 +27,7 @@ import {
   vec4,
 } from 'three/tsl';
 import { atmosphereUniforms as U, integrateScattering, sunTransmittanceAt, toAtmosphereSpace } from '../atmosphere/AtmosphereNodes';
+import { applyFog, coverDiffuse, directSunFactor, overcast } from '../atmosphere/medium';
 import type { TSLNode } from '../core/tsl';
 import { sunShadowFactor } from '../lighting/SunShadows';
 import { regionMaskNode } from '../region/regionMask';
@@ -253,16 +256,18 @@ function sharedNodes(): SharedNodes {
     });
 
     // Sun lighting (optional): direct sun attenuated by the atmosphere (and shaded by buildings, M3.9) + sky ambient.
+    // A sky cover (weather, medium.ts) turns part of the direct sun into diffuse light.
     const n = normalize(normalLocal);
     const ndl = dot(n, U.lightDirection);
-    const direct = vSunTransmittance.mul(max(ndl, 0)).mul(sunShadowFactor());
-    const skyAmbient = vec3(0.09, 0.11, 0.15).mul(smoothstep(-0.12, 0.35, vSunMu));
+    const direct = vSunTransmittance.mul(max(ndl, 0)).mul(sunShadowFactor()).mul(directSunFactor());
+    const skyAmbient = overcast(vec3(0.09, 0.11, 0.15)).mul(smoothstep(-0.12, 0.35, vSunMu)).add(coverDiffuse(vSunTransmittance, vSunMu));
     const lit = albedo.mul(direct.add(skyAmbient).add(U.nightBrightness));
     const surface = mix(albedo, lit, U.lightingEnabled);
 
-    // Aerial perspective.
-    const hazed = surface.mul(vTransmittance).add(vInscatter.mul(U.groundHaze));
-    return mix(surface, hazed, U.atmosphereEnabled);
+    // Aerial perspective, then the fog (per pixel: a dense fog changes within a tile).
+    const hazed = surface.mul(vTransmittance).add(overcast(vInscatter).mul(U.groundHaze));
+    const color = mix(surface, hazed, U.atmosphereEnabled);
+    return applyFog(color, cameraWorldMatrix.mul(vec4(positionView, 0)).xyz);
   })();
 
   const base = new MeshBasicNodeMaterial();

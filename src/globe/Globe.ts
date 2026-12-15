@@ -40,7 +40,7 @@ import type { ImageryProvider } from './imagery/ImageryProvider';
 import type { TerrainSource } from './terrain/TerrainSource';
 import { openTileStore, resolveCacheOptions, type PersistentCacheOptions, type PersistentTileCache, type TileStore } from './tileStore';
 import { extractQuads, quadrantQuads } from './tileMeshLayout';
-import { fogRelaxedError, horizonFogDensity, refinesNow, selectionIn, TileSelection, wouldLoseDetail } from './tileSelection';
+import { fogHiddenError, fogRelaxedError, horizonFogDensity, refinesNow, selectionIn, TileSelection, wouldLoseDetail } from './tileSelection';
 
 export interface GlobeOptions {
   imagery: ImageryProvider;
@@ -266,6 +266,8 @@ export class Globe {
   private halfFovDiagonal = 0.6;
   /** Horizon fog density for this frame (per meter, 0 = none). */
   private fogDensity = 0;
+  /** @internal Extinction of the viewer's fog at the camera (1/m, `viewer.fog`, physical), written every frame: what it hides loads coarser. */
+  fogExtinction = 0;
 
   // Local scene (docs/agents/local-scene.md §4.1).
   private region: ResolvedRegion | null = null;
@@ -592,7 +594,8 @@ export class Globe {
     const groundSize = (2 * Math.PI * WGS84_A * Math.cos(tile.latForResolution)) / 2 ** tile.level;
     const texel = groundSize / IMAGERY_TILE_SIZE;
     const sse = (texel * this.sseFactor) / tile.distance;
-    return fogRelaxedError(sse, tile.distance, this.fogDensity, this.maxScreenSpaceError, this.fogScreenSpaceErrorFactor);
+    const horizon = fogRelaxedError(sse, tile.distance, this.fogDensity, this.maxScreenSpaceError, this.fogScreenSpaceErrorFactor);
+    return Math.min(horizon, fogHiddenError(sse, tile.distance, this.fogExtinction, this.maxScreenSpaceError));
   }
 
   /** @internal Angle between the view direction and the tile, in units of the half diagonal FOV (0 = view center). */

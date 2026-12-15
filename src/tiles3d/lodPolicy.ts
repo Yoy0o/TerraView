@@ -33,6 +33,32 @@ export function tilesFalloffDensity(altitude: number, viewDotUp: number): number
   return FALLOFF_DENSITY * horizon * fade;
 }
 
+/**
+ * Error falloff multiple for what the fog hides (M4.10): a tile the fog fully hides refines only
+ * when its error exceeds (1 + this) times the target. Larger than the oblique falloff (which only
+ * thins out detail toward the horizon): behind a dense fog, nothing of it shows at all.
+ */
+export const FOG_ERROR_FALLOFF = 6;
+
+/**
+ * Density of the tile renderer's Gaussian falloff (`1 − exp(−(d·ρ)²)`) that matches the fog's
+ * `1 − exp(−β·d)` where it matters, at the visibility (β·d = −ln 0.02): ρ = √(−ln 0.02) / V.
+ *
+ * @param extinction Fog extinction at the camera, 1/m (physical, `viewer.fog`); 0 without fog.
+ */
+export function fogFalloffDensity(extinction: number): number {
+  if (!(extinction > 0)) return 0;
+  const ln50 = Math.log(50);
+  return (Math.sqrt(ln50) * extinction) / ln50;
+}
+
+/** Falloff density and multiple for a frame: the fog's when it relaxes more than the oblique falloff, else that one's. */
+export function combinedFalloff(obliqueDensity: number, obliqueFalloff: number, fogExtinction: number): { density: number; falloff: number } {
+  const fog = fogFalloffDensity(fogExtinction);
+  if (fog > 0 && fog >= obliqueDensity) return { density: fog, falloff: Math.max(obliqueFalloff, FOG_ERROR_FALLOFF) };
+  return { density: obliqueDensity, falloff: obliqueFalloff };
+}
+
 /** State of the adaptive error target of one tile cache. */
 export interface AdaptiveErrorState {
   /** Factor applied to the error target (1 = as configured). */

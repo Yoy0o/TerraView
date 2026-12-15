@@ -10,7 +10,7 @@
  * memory accounting and release of the GPU buffers. See docs/agents/splats.md.
  */
 import { Group, Matrix4, Sphere, Vector3, type PerspectiveCamera, type Ray } from 'three';
-import { Fn, sRGBTransferEOTF, uniform, vec4 } from 'three/tsl';
+import { Fn, mix, sRGBTransferEOTF, uniform, vec4 } from 'three/tsl';
 import { GaussianSplat } from 'three/addons/objects/GaussianSplat.js';
 import { createGaussianSplatGeometry } from 'three/addons/utils/GaussianSplatUtils.js';
 import type { Ellipsoid } from '../core/Ellipsoid';
@@ -289,6 +289,9 @@ export class SplatLayer {
   private coreRadius = 0;
   private readonly opacityUniform = uniform(1);
   private readonly brightnessUniform = uniform(1);
+  /** The viewer's fog at the layer's center (`setFog`): transmittance and the fog's light. */
+  private readonly fogTransmittance = uniform(1);
+  private readonly fogRadiance = uniform(new Vector3());
   private disposed = false;
 
   /** @internal Use `viewer.addSplats(options)`. */
@@ -473,11 +476,14 @@ export class SplatLayer {
       const base = mesh.material.colorNode as TSLNode;
       const opacity = this.opacityUniform;
       const brightness = this.brightnessUniform;
+      const fogT = this.fogTransmittance;
+      const fogL = this.fogRadiance;
       // Splat colors are display values; the scene pass is linear and tone mapped afterwards.
       mesh.material.colorNode = Fn(() => {
         const color = vec4(base).toVar();
         const linear: TSLNode = sRGBTransferEOTF(color.rgb);
-        return vec4(linear.mul(brightness), color.a.mul(opacity));
+        // Fog (weather): per layer from the CPU, splats have no aerial perspective of their own.
+        return vec4(mix(fogL, linear.mul(brightness), fogT), color.a.mul(opacity));
       })();
       this.mesh = mesh;
       this.group.add(mesh);
@@ -820,6 +826,18 @@ export class SplatLayer {
     this.screenFade = screenFade;
     this.applyVisibility();
     return changed || before !== this.opacityUniform.value || shownBefore !== this.group.visible;
+  }
+
+  /**
+   * @internal The viewer's fog at the layer (transmittance 0–1 and the fog's light, linear RGB),
+   * once per frame. Returns true when it changed the picture.
+   */
+  setFog(transmittance: number, radiance: readonly [number, number, number]): boolean {
+    const r = this.fogRadiance.value;
+    if (this.fogTransmittance.value === transmittance && r.x === radiance[0] && r.y === radiance[1] && r.z === radiance[2]) return false;
+    this.fogTransmittance.value = transmittance;
+    r.set(radiance[0], radiance[1], radiance[2]);
+    return this.group.visible;
   }
 
   /** @internal The fade-in is running. */

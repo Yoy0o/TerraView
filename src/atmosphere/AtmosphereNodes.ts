@@ -43,6 +43,7 @@ import {
 } from 'three/tsl';
 import type { TSLNode } from '../core/tsl';
 import * as model from './atmosphereModel';
+import { applyFog, applySkyFog, directSunFactor, overcast } from './medium';
 import { AERIAL_GROUND_DEPTH_KM, GROUND_RADIUS_KM, MIE_EXTINCTION, MIE_G, MIE_SCALE_HEIGHT, MIE_SCATTERING, OZONE_CENTER, OZONE_HALF_WIDTH, RAYLEIGH_SCALE_HEIGHT, TOP_RADIUS_KM, Z_SCALE } from './atmosphereModel';
 
 // Constants live in the CPU model (`atmosphereModel.ts`) so both sides compute the same atmosphere.
@@ -244,8 +245,9 @@ export const skyColorNode = Fn(([viewDir]: [TSLNode]) => {
 
   // Sun disk with limb darkening, attenuated by the atmosphere.
   const cosSun = dot(rd, u.lightDirection);
-  const sunDisk = smoothstep(0.99996, 0.99999, cosSun).mul(u.lightingEnabled);
-  const sunGlow = pow(max(cosSun, 0), 2000).mul(0.6).mul(u.lightingEnabled);
+  // A sky cover hides the sun (medium.ts).
+  const sunDisk = smoothstep(0.99996, 0.99999, cosSun).mul(u.lightingEnabled).mul(directSunFactor());
+  const sunGlow = pow(max(cosSun, 0), 2000).mul(0.6).mul(u.lightingEnabled).mul(directSunFactor());
   const sun = transmittance.mul(sunDisk.mul(60).add(sunGlow)).mul(float(1).sub(hitGround));
 
   // Stylized halo: the physical atmosphere is only ~1 px thick when seen from
@@ -265,7 +267,8 @@ export const skyColorNode = Fn(([viewDir]: [TSLNode]) => {
     .mul(dayside)
     .mul(haloFade);
 
-  return inscatter.add(halo).mul(u.atmosphereEnabled).add(sun);
+  // Under a sky cover the sky turns grey; fog veils it toward the horizon (medium.ts).
+  return applySkyFog(overcast(inscatter.add(halo)).mul(u.atmosphereEnabled).add(sun), normalize(viewDir));
 });
 
 /** Ray-march steps of the aerial perspective on buildings and 3D Tiles (per pixel; globe tiles use 10 per vertex). */
@@ -319,8 +322,8 @@ export function aerialScatteringAlong(dir: TSLNode, distance: TSLNode, steps = A
 export function applyAerialPerspective(input: TSLNode): TSLNode {
   const u = atmosphereUniforms;
   const color = vec4(input).toVar();
+  const d = cameraWorldMatrix.mul(vec4(positionView, 0)).xyz;
   If(u.atmosphereEnabled.greaterThan(0.5), () => {
-    const d = cameraWorldMatrix.mul(vec4(positionView, 0)).xyz;
     const dKm = vec3(d.x, d.y, d.z.mul(Z_SCALE)).mul(0.001);
     const dist = length(dKm);
     If(dist.greaterThan(AERIAL_MIN_KM), () => {
@@ -328,8 +331,9 @@ export function applyAerialPerspective(input: TSLNode): TSLNode {
       const h = u.cameraAltitudeKm;
       const groundC = h.add(AERIAL_GROUND_DEPTH_KM).mul(h.add(2 * GROUND_RADIUS_KM - AERIAL_GROUND_DEPTH_KM));
       const s = integrateScattering(u.cameraPositionKm, dKm.div(dist), dist, u.sunDirection, AERIAL_STEPS, groundC);
-      color.assign(vec4(color.rgb.mul(s.transmittance).add(s.inscatter.mul(u.groundHaze)), color.a));
+      color.assign(vec4(color.rgb.mul(s.transmittance).add(overcast(s.inscatter).mul(u.groundHaze)), color.a));
     });
   });
-  return color;
+  // Fog (weather, medium.ts): also up close, where the aerial perspective is skipped.
+  return vec4(applyFog(color.rgb, d), color.a);
 }

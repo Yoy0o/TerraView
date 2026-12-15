@@ -20,6 +20,8 @@ export interface ViewerState {
   timeMultiplier: number;
   /** `viewer.indoorBackdrop`. */
   indoorBackdrop: boolean;
+  /** `viewer.skyCover`, 0–1. */
+  skyCover: number;
   /** Camera position (radians, meters above the ellipsoid), refreshed at the start of each frame. */
   readonly cameraCarto: Cartographic;
   /** Ground height under the camera from the last collision query (meters above the ellipsoid; 0 until known). */
@@ -35,6 +37,7 @@ export function createViewerState(): ViewerState {
     date: new Date(),
     timeMultiplier: 0,
     indoorBackdrop: true,
+    skyCover: 0,
     cameraCarto: cartographic(),
     viewGround: 0,
   };

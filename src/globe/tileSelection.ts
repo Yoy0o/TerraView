@@ -126,6 +126,23 @@ export function fogRelaxedError(sse: number, distance: number, density: number, 
   return sse - fogAmount(distance, density) * factor * threshold;
 }
 
+/** Threshold multiple a tile the weather's fog fully hides needs to refine (M4.10; see `fogHiddenError`). */
+export const FOG_SSE_FACTOR = 6;
+
+/**
+ * Screen-space error of a tile behind the viewer's fog (`viewer.fog`, physical visibility): a
+ * tile the fog hides refines only at `1 + FOG_SSE_FACTOR` times the threshold. The hidden share
+ * is squared, so what still shows with a fair contrast (half the visibility away: 14 % of it)
+ * keeps most of its detail.
+ *
+ * @param extinction Fog extinction at the camera, 1/m (0: no fog, the error is unchanged).
+ */
+export function fogHiddenError(sse: number, distance: number, extinction: number, threshold: number): number {
+  if (!(extinction > 0)) return sse;
+  const hidden = 1 - Math.exp(-extinction * distance);
+  return sse - hidden * hidden * FOG_SSE_FACTOR * threshold;
+}
+
 /**
  * UV transform (offsetU, offsetV, scaleU, scaleV) that shows on a child tile
  * the part of its parent's picture that covers it.

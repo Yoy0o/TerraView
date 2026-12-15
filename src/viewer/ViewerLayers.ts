@@ -57,6 +57,8 @@ export interface LayersHost {
   readonly decoderPath: string;
   readonly transcoderPath: string;
   requestRender(): void;
+  /** The viewer's fog seen at a world point this frame (splat layers have no fragment position for it). */
+  fogAt(point: Vector3): { transmittance: number; radiance: [number, number, number] };
   flyToBBox(bbox: [number, number, number, number], duration?: number): Promise<void>;
   flyToSphere(sphere: Sphere, heading?: number, pitch?: number, duration?: number, options?: SphereFlightOptions): Promise<void>;
   getView(): Required<ViewPosition>;
@@ -327,6 +329,10 @@ export class ViewerLayers {
       const outside = ls.hidesOutside && layer.ready && !ls.showsWorld(layer.boundingSphere.center, 0);
       layer.suppressed = outside || this.hiddenByLevel(layer, layer.showIndoors);
       if (layer.update(dt, this.viewer.camera, viewportHeight) || layer.animating) this.viewer.requestRender();
+      if (layer.ready) {
+        const fog = this.viewer.fogAt(layer.boundingSphere.center);
+        if (layer.setFog(fog.transmittance, fog.radiance)) this.viewer.requestRender();
+      }
     }
   }
 
