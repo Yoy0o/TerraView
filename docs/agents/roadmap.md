@@ -820,14 +820,38 @@ IoT 数据管线（M4.5，E4）优先，它解锁场强图（M4.1）和高频数
 | ArcGIS Maps SDK for JavaScript（`SceneView.environment.weather`） | 五种天气类型 `sunny` / `cloudy` / `rainy` / `snowy` / `foggy`，可以写类型字符串，也可以用类实例；每种只有一两个 0–1 的参数：`RainyWeather.precipitation`（默认 0.5）、`FoggyWeather.fogStrength`（默认 0.5）、`cloudCover`；`SnowyWeather.snowCover: 'enabled' \| 'disabled'`（4.24 / 4.25 起，默认关），**积雪不画在贴地图层和瓦片图层上**；有现成的 Weather 组件（`arcgis-weather`，4.28），只支持 3D | **API 形态照它**：天气是一个整体状态，预设加少量强度参数，宿主不用分别调云、雾、粒子。它的积雪只盖 3D 对象，地表瓦片不变白；我们的地球瓦片有地形法线，可以按坡度盖雪（见下文"表面"） | ✅ |
 | Mapbox GL JS v3.9+（`map.setRain()` / `setSnow()`，实验性） | 屏幕空间的降水，跟着相机走；属性有 `density`、`intensity`、`color`、`opacity`、`vignette`、`direction`、`droplet-size`、`distortion-strength`、`center-thinning`；可以用缩放级别表达式控制淡入（例子里在 11–13 级之间淡入）；移动端 SDK 11.9 起同样有 | 参数命名和两项细节可以借鉴：**`center-thinning`**（屏幕中心变稀，不挡主体）、**按相机高度淡入**（全球视角下看不到雨）。它是屏幕空间的效果，没有遮挡、不认地物 | ✅ |
 | CesiumJS 及国内基于它的平台 | 官方没有天气。社区做法有两种：一种是 `PostProcessStage` 全屏着色器（多从 Shadertoy 改来），另一种是 `ParticleSystem`（Sandcastle "Particle System Weather"）；再用 `scene.fog` 的密度和最低亮度、`skyAtmosphere` 配合。风向要自己实现；粒子版换视角时会变形或消失，所以平台多改用全屏着色器 | **避开**：全屏 2D 雨和场景无关，没有深度和视差，相机转动时雨不跟着转，俯视时还在竖直往下落，室内也照样下雨。这正是这类平台常见的毛病，本方案的降水放在世界空间里。社区着色器多来自 Shadertoy，许可大多不明或是非商用（CC BY-NC-SA），**不能复制** | ✅ |
-| three.js r187 | `src/nodes/fog/Fog.js`：`rangeFogFactor`、`densityFogFactor`、`exponentialHeightFogFactor(density, height)`（取 `positionWorld.y`，**假定 Y 轴朝上**）、`fog(color, factor)` 配合 `scene.fogNode`。示例 `webgpu_compute_particles_rain` / `_snow` 用计算节点更新粒子 | 雾的公式可以参考，但不能直接用：ECEF 下高度不是 y；`scene.fogNode` 会作用到注记、云、展台等所有材质（M3.5 已经因此不用它）。计算节点粒子只在 WebGPU 上有，WebGL 要回退 | ✅（源码在 `node_modules`）；示例的碰撞做法没有核实 |
+| three.js r187 内置 | `src/nodes/fog/Fog.js`：`rangeFogFactor`、`densityFogFactor`、`exponentialHeightFogFactor(density, height)`（取 `positionWorld.y`，**假定 Y 轴朝上**）、`fog(color, factor)` 配合 `scene.fogNode`；`VolumeNodeMaterial`（光线步进的体积材质）。示例的做法见下一小节 | 雾的公式可以参考，但不能直接用：ECEF 下高度不是 y；`scene.fogNode` 会作用到注记、云、展台等所有材质（M3.5 已经因此不用它） | ✅（`node_modules` 源码；示例读的是 r187 标签的源码） |
 | Unreal 的天气插件（Ultra Dynamic Weather 等） | 湿润、积雪做成材质函数，挂到需要的材质上；遮挡（屋檐下不湿、不下雨）用**相机周围的遮挡图**（俯视深度），远处屋顶用距离场；表面层的参数有湿度、积水、雨滴涟漪、积雪覆盖 | 表面效果做成"共享节点挂进材质"，和本仓库空气透视、楼层 AO 的做法一致；遮挡图和日照阴影的仅深度图是同一种设施 | ✅（论坛和商店页，不是官方文档） |
 | ThingJS（本地分析 `temp/thingjs/`）、t3d 生态的 weather 示例 | ThingJS 运行时有雨雪；t3d 的示例没有细读 | 只当作功能清单的参照 | 只读过本地分析 |
-| Lagarde，"Water drop" 系列（2012–2013，其中 3a / 3b 讲基于物理的湿润表面，4a 讲湿润世界的反射） | 湿润 = 漫反射变暗（与材质孔隙率有关）+ 粗糙度降低；积水处表面光滑、更暗、镜面更强 | 湿润材质的参数关系照它 | 📚（本次只核实了文章标题） |
-| Jensen、Legakis、Dorsey，"Rendering of wet materials"（EGWR 1999） | 积水让路面更暗、镜面更强（空气 / 水界面光滑） | 同上，作为物理依据 | ✅（摘要） |
-| Tatarchuk，"Artist-directable real-time rain rendering in city environments"（ATI ToyShop，2006）；Tariq，NVIDIA "Rain" DX10 示例（2007）；Garg & Nayar 的雨痕外观库（2006） | 近处是粒子雨痕（雨痕贴图按光照方向取样），远处是滚动的雨幕层；溅水、湿润、积水 | 近处粒子 + 远处雨幕的分层结构；雨痕亮度按光照方向 | 📚 |
-| Wronski，"Volumetric fog"（Assassin's Creed IV，2014）；Hillaire，Frostbite 的统一体积渲染（2015） | 视锥体素（froxel）里积分雾的散射，能表现灯光在雾里的光柱 | 三期才需要（目前场景里没有局部光源） | 📚 |
+| Lagarde，"Water drop" 系列（Dontnod，2012–2013；3a / 3b "Physically based wet surfaces"，3b 发表于 2013-01-22；4a "Reflecting wet world"） | 湿润 = 漫反射变暗（与材质孔隙率有关）+ 粗糙度降低；积水处表面光滑、更暗、镜面更强 | 湿润材质的参数关系照它；具体系数落地前读原文再定 | 标题与日期 ✅，正文 📚（博客正文没有检索到） |
+| Jensen、Legakis、Dorsey，"Rendering of wet materials"（EGWR 1999）；"Real-time wetting of porous media" | 积水让路面更暗、镜面更强（空气 / 水界面光滑）；湿度越高越暗、越亮，主要因为材质有孔隙 | 同上，作为物理依据 | ✅（摘要） |
+| Tatarchuk & Isidoro，"Artist-Directable Real-Time Rain Rendering in City Environments"（Eurographics Workshop on Natural Phenomena 2006；SIGGRAPH 2006 Course 26 的一章，ATI ToyShop） | 近处粒子雨痕、远处雨幕、溅水、湿润与积水，强调美术可控 | 近处粒子 + 远处雨幕的分层结构。微软研究院同年的技术报告（MSR-TR-2006-102）指出 ToyShop 的雨"看得出重复"，因为雨幕靠手绘遮罩。所以远处雨幕要用世界空间噪声，不用固定贴图 | ✅（论文页与课程目录） |
+| NVIDIA Direct3D 10 SDK 的 "Rain" 示例；Garg & Nayar，"Photorealistic rendering of rain streaks"（SIGGRAPH 2006） | 雨痕外观随光照方向、视线方向和雨滴振荡而变，Garg & Nayar 渲染了几千条雨痕做成外观库；NVIDIA 示例把预计算的雨痕贴图放进纹理数组，按光照和视线方向索引（贴图由 Kshitiz Garg 提供） | 雨痕亮度按"光照 × 视线"变化；一期用解析近似（相函数），以后需要更真实时再做雨痕贴图数组（注意那套贴图的许可） | ✅（SDK 示例目录、SIGGRAPH 档案；示例白皮书的作者没有核实） |
+| Wronski，"Volumetric Fog: Unified compute shader based solution to atmospheric scattering"（SIGGRAPH 2014，Assassin's Creed IV）；Hillaire，"Physically Based and Unified Volumetric Rendering in Frostbite"（SIGGRAPH 2015） | 在视锥体素（froxel）的 3D 纹理里用计算着色器积分雾的散射，表现灯光在雾里的光柱、体积阴影 | 三期才需要（目前场景里没有局部光源）；three 的 `VolumeNodeMaterial` 是更轻的替代（见下一小节） | Wronski ✅（幻灯片）；Hillaire 📚 |
+| CesiumJS `Fog`（`@cesium/engine` 26.1 的 `Scene/Fog.js`，项目许可 Apache-2.0） | 密度只按相机高度和视线算：density × heightScalar × max(h / maxHeight, ε)^(−heightFalloff) × (1 − \|视线·up\|)。默认 density 0.0006、heightScalar 0.001、heightFalloff 0.59、maxHeight 800 km、screenSpaceErrorFactor 2、minimumBrightness 0.03、visualDensityScalar 0.15（实验性）。**剔除用的密度和画面用的密度是分开的**（`visualDensityScalar` 不影响地形剔除） | 借鉴"剔除密度与画面密度分开"：能见度联动加载时按物理能见度算，画面上的雾可以由宿主调浓淡而不影响加载。它的密度只是相机处的一个数（俯视时为 0），不是沿视线积分，不适合能见度很低的天气 | ✅（源码） |
 | Koschmieder 定律 | 能见度 V（对比度降到 2%）与消光系数的关系：β = −ln 0.02 / V ≈ 3.912 / V | 宿主按"能见度多少米"设雾，物理意义明确，也能直接对接气象数据 | 📚（教科书公式） |
+
+#### three.js 生态的工程做法（2026-12-15 读源码）
+
+| 项目（许可） | 做法要点 | 借鉴 | 不照搬的地方 |
+| --- | --- | --- | --- |
+| three.js r187 示例 `webgpu_compute_particles_rain`（MIT） | 5 万个粒子，`instancedArray` 存位置、速度、涟漪位置和时间，计算节点每帧更新。碰撞：一台**俯视的正交相机**（±50 单位，近 0.1、远 50）只渲染第 1 层的物体，把 `positionWorld` 写进 1024² 半浮点、最近邻过滤的渲染目标；计算节点按 (xz + 50) / 100 取这张图的 y，雨滴低于表面 0.05 时在原地重生，并在命中点放一个涟漪。涟漪是平铺的面片，按 `uv` 到中心的距离和年龄画一道外扩的细环，3.3 s 内淡出。雨滴是 0.1 × 2 的面片，`billboarding({ horizontalRotation: true })`，透明度 0.2，不写深度。每帧的顺序：碰撞图 → 计算 → 主画面 | **俯视碰撞图**的做法（二期遮挡图照这个写，但存的是相对锚点的高度）；涟漪的环形公式；"碰撞图 → 更新 → 绘制"的顺序 | 步进按帧（`position += velocity`，没有乘 `deltaTime`），帧率一变下落速度就变；雨痕只绕竖直轴朝向相机，俯视和相机运动时不对；没有风；只有 WebGPU（计算节点） |
+| 同上 `webgpu_compute_particles_snow`（MIT） | 10 万片雪，雪片在出生点附近按两个不同频率的正弦摆动（幅度 3 和 0–10 单位，频率含随机因子），落地后复制进一份"静止"缓冲，积雪本身也写进俯视高度图（单通道半浮点，只写 `positionWorld.y`），后来的雪片落在雪堆上。雪片是小球体 + `MeshStandardNodeMaterial` | 雪片飘动用两个随机频率的正弦（便宜，WebGL 也能做）；积雪写回高度图的思路 | 不回收粒子（只会越积越多）；读源码时发现静止雪片所在的层主相机可能看不到，照抄前要在浏览器里确认 |
+| 同上 `webgpu_volume_lighting`（MIT） | `VolumeNodeMaterial`，12 步光线步进，`bayer16` 抖动起点；`scatteringNode` 里乘三次 128³ 噪声体；体积单独一个 pass，分辨率 0.25（1/16 像素），高斯模糊去噪后加回；兼容 three 的灯光和阴影 | 三期"灯光在雾里的光柱"可以先用它，不必直接上 froxel；低分辨率 + 模糊的代价控制方式 | 体积放在一个盒子里，不是全场景的雾 |
+| 同上 `webgpu_custom_fog` / `webgpu_custom_fog_scattering`（MIT） | 前者：`scene.fogNode`，高度雾带的上沿加两层 `triNoise3D`（世界坐标 × 0.005 / 0.01，随时间流动）起伏 ±约 15 单位，和距离雾取并集。后者：场景颜色做一次半分辨率高斯模糊，按 `densityFogFactor` 在清晰和模糊之间混合，模拟雾里的散射模糊 | **雾层上沿用噪声起伏**（低洼处浓、山脊露出来）；**按雾的浓度模糊远处**（便宜的"雾气感"，作为 display 前的可选效果） | 都挂在 `scene.fogNode` 上，本仓库要换成在空气透视里算 |
+| takram `three-geospatial`（MIT；`@takram/three-atmosphere`、`@takram/three-clouds`） | 地理坐标下的大气和体积云。云包里有"霾"（`haze`，便宜的近似）：参数 `hazeDensityScale` 3e-5、`hazeExponent` 1e-3（密度随高度指数下降）、`hazeScatteringCoefficient` 0.9、`hazeAbsorptionCoefficient` 0.5，散射和吸收与云分开。近地雾可以当作一层很薄的云（例子：高度 300、`densityScale` 0.05、指数剖面）。空气透视是按深度重建世界坐标的后期效果，世界原点经 `worldToECEFMatrix` 平移到场景附近；远处按距离把法线混向椭球法线，掩盖瓦片的几何误差。云的空气透视用"透射率加权的平均深度"近似（README 承认远处稀疏的云重叠时会错）。没有任何雨雪内容 | 霾的参数化（指数高度分布、散射和吸收分开、默认值可作为起点）；"近地雾 = 一层薄云"可作为体积云已开时的另一种低雾做法 | 空气透视是后期效果，本仓库是逐材质的 `outputNode`（M3.5 的决定），不换；云包仍是 GLSL，没有 TSL 版；README 写明维护者的投入已在 2025 年 3 月结束 |
+| linegel `threejs-complete-set-of-skill` 的 "rain, snow and wet surfaces"（ISC；面向 r185 的编码代理技能文档，不是库） | 运动分两类：风恒定或风的积分已知时用**解析运动** x(t) = x₀ + v_fall·(t − t₀) + ∫u_air dτ，有湍流、碰撞、反馈时才用 GPU 存储迭代；它点名的坑是"用当前风速乘总时间"，风一变所有粒子一起跳。无界的天气按**世界格子**流式生成，每格的相位和轨迹由格子的整数坐标哈希得到，相机移动时粒子不跳。湿润的投影顺序：先改吸收、底色和粗糙度，再判断能不能积水、积多少，最后大雨时才开涟漪和溅水；**一张湿润 / 积水遮罩同时驱动粗糙度、底色、涟漪、溅水**；金属度保持干燥时的值。积雪罩 = smoothstep(阈值, 1, 法线·up)，球面场景里 up 要逐点取（不能用固定轴）。溅水只在朝上的面生成，溢出要计数 | 解析运动加风位移积分（本方案的粒子照这个写，见下文"降水"）；世界格子哈希；湿润的顺序和"一张遮罩"；积雪的 up 取当地大地法线 | 只支持 WebGPU；文档里没有具体数值（变暗系数、粗糙度、粒子数、毫秒预算都没有）；质量守恒的积水 / 积雪模拟超出本项目需要 |
+| PlayCanvas 引擎 `scripts/esm/gsplat/gsplat-weather.mjs`（MIT） | 把每个雨滴 / 雪花做成一个高斯泼溅：固定网格建一次，实体按 floor(相机 / 格宽) × 格宽 吸附到相机，着色器用格子坐标哈希出位置，所以网格跟着相机走、粒子在世界里不动；下落用 `fract(y − t · 速度 / 网格高)` 回收；按到相机的三维距离在 60%–100% 范围内淡出；`elongate` 1 是圆雪片，调大成雨痕。默认半宽 12、密度 2，约 11 万个 | 吸附 + 格子哈希 + `fract` 回收，与上面的世界格子做法一致，验证了"不用计算节点也能做无限降水"；`elongate` 一个参数切换雨和雪 | 竖直方向没有淡出，盒子上下回绕的接缝可能看得见（本方案加竖直淡出）；没有遮挡、风、溅水；三维里不需要用泼溅，实例化面片即可 |
+| three.quarks（MIT） | 通用粒子系统，大部分粒子数据在 CPU 上算，用自定义着色器 + 实例化渲染，基于 WebGL | — | CPU 模拟扛不住几万个雨滴；不支持 WebGPU 渲染器 |
+| `@newkrok/three-particles`、Three VFX（`core-vfx`） | 都自称支持 `three/webgpu` + TSL 的 GPU 粒子（前者要求 r182+） | 以后做通用粒子（M4.8 的"粒子"）时再评估 | 没有核实许可和维护状态；天气只需要一种专用粒子，不值得引入依赖 |
+
+另有一份 `ck42bb/procedural-weather-threejs` 技能（降水、体积雾、闪电、状态过渡），只读到了注册页摘要，正文没有取得；该页的一项安全审计结果是 "Fail"，**不要安装或引用**。
+
+从这几份实现得到的共同做法：
+
+- 降水不需要计算节点：解析运动 + 世界格子哈希 + 取模回收，WebGL 和 WebGPU 走同一条路径。计算节点只在需要碰撞事件（溅水、涟漪定位、积雪写回）时用，那部分只在 WebGPU 上有。
+- 遮挡和碰撞都是"俯视的高度图"。
+- 运动一律按时间，不按帧；风要积分成位移，不能用当前风速乘总时间。
 
 结论：
 
@@ -838,7 +862,7 @@ IoT 数据管线（M4.5，E4）优先，它解锁场强图（M4.1）和高频数
 
 #### 本仓库的约束（直接决定做法）
 
-- **精度**：粒子不能用 ECEF 坐标。在相机周围放一个以 ENU 为坐标系的盒子，粒子位置在着色器里按"种子 + 速度 × 时间 − 盒子原点的位移"对盒子边长取模，CPU 上只用 float64 算盒子原点的位移（与体积云的"风位移"相同的做法）。不需要每帧上传缓冲，WebGL 和 WebGPU 走同一条路径，不依赖计算节点。
+- **精度**：粒子不能用 ECEF 坐标（float32 在 6.4e6 m 处的分辨率约 0.5 m）。在相机附近取一个锚点，以它的 ENU 为坐标系；锚点、格子编号、风的累计位移都在 CPU 上用 float64 算，传给着色器的只是相对锚点的小量和整数格子坐标（与体积云的"风位移"相同的做法）。粒子位置用解析式在着色器里算（见"降水"），不需要每帧上传缓冲，WebGL 和 WebGPU 走同一条路径，不依赖计算节点。
 - **雾不能用 `scene.fogNode`**：雾的消光乘进 `applyAerialPerspective`，地球瓦片和天空走各自的大气路径；所有挂了 `aerialPerspectiveOutputNode()` 的材质（建筑、设备、3D Tiles）因此自动带雾。注记、展台、描边遮罩不受影响。
 - **合成顺序**：体积云在 linear 阶段按场景深度合成（`order = -50`）。降水如果在场景 pass 里画，又不写深度，看向云时近处的雨会被云盖住。所以降水做成 linear 阶段、排在云之后的 pass（`order` 大于 -50），在着色器里和场景深度比较（软边），雨落在云和雾之前，远处的雨点再按雾衰减。
 - **帧率**：降水在动时声明需要的帧率（同动态特效的 `frameRate`，默认 30，可调），不要每帧 `requestRender()`。暂停后画面照常静止并超采样（AGENTS.md §4"帧率与静止超采样"）。
@@ -859,6 +883,7 @@ viewer.weather.set({
   precipitationType: 'rain',    // 'rain' | 'snow'
   visibility: 3000,             // 能见度，米（Koschmieder 定义，对比度降到 2% 的距离）
   fogHeight: 300,               // 雾层的标高，米（指数高度雾的衰减高度），Infinity 为均匀雾
+  fogVisualScale: 1,            // 画面上雾的浓淡系数（不影响按能见度的加载联动，借鉴 Cesium 的 visualDensityScalar）
   wetness: 0.8,                 // 0–1，地表湿润（二期）
   snowCover: 0,                 // 0–1，积雪覆盖（二期）
   wind: { speed: 6, heading: 60 }, // 米/秒、自北顺时针的度；与体积云共用一份
@@ -877,8 +902,11 @@ viewer.weather.set({
 - 天空：像素按"雾层厚度内的路径长度"衰减，地平线附近变成雾色，天顶不受影响。
 - 体积云：合成时按云距离乘同一个透射率，雾里看不到远处的云。
 - 高斯泼溅：`colorNode` 里乘同一个雾（泼溅不挂空气透视，但大雾里不衰减会很突兀）。
-- **加载联动（收益最大的一项）**：能见度以外的东西看不见，地球的 `fogScreenSpaceErrorFactor` 和 3D Tiles 的 `lodPolicy` 都按能见度放宽误差，远处少加载。CesiumJS 的雾化 SSE 就是这个思路，本仓库已经有地平线版本（tile-loading.md §5）。
-- 不做 froxel 体积雾（没有局部光源，留到三期）。
+- **加载联动（收益最大的一项）**：能见度以外的东西看不见，地球的 `fogScreenSpaceErrorFactor` 和 3D Tiles 的 `lodPolicy` 都按能见度放宽误差，远处少加载。CesiumJS 的雾化 SSE 就是这个思路，本仓库已经有地平线版本（tile-loading.md §5）。照 Cesium 把两个量分开：加载按物理能见度算（`visibility`）；画面上的浓淡另有一个系数（`fogVisualScale`，默认 1），宿主为了好看把雾调淡时不会让远处的瓦片突然全部加载。
+- **雾层起伏**（借鉴 three 的 `webgpu_custom_fog`）：`fogHeight` 是有限值时，雾层的参考高度加两层世界空间噪声（在锚点 ENU 坐标里取，随风流动），幅度约 0.3 × `fogHeight`，于是低洼处浓、山脊和高楼顶部露出来。噪声用体积云已有的可平铺噪声体，不新增纹理。
+- **霾的参数**（参考 takram 的 `haze`）：散射和吸收分开（默认约 0.9 : 0.5），吸收让浓雾和霾偏灰而不是一片亮白；雾霾预设（城市霾）用它。
+- **雾中模糊（可选，二期）**：照 three 的 `webgpu_custom_fog_scattering`，场景颜色做一次半分辨率高斯模糊，按雾的不透明度混合，远处的建筑边缘变软。作为 linear 阶段的效果，只在 `visibility` 小于约 2 km 时启用。
+- 不做 froxel 体积雾（没有局部光源）。三期需要灯光在雾里的光柱时，先试 three 的 `VolumeNodeMaterial`（1/4 分辨率 + 模糊），不够再按 Wronski / Hillaire 做 froxel。
 
 **3. 云量带来的变暗（阴天）**
 
@@ -894,23 +922,33 @@ viewer.weather.set({
 
 - **分层**：
   - 近处：相机周围的盒子，雨约 ±25 m，雪约 ±40 m，用实例化的面片画雨痕 / 雪花。数量按档位：`low` 4k、`medium` 16k、`high` 32k、`ultra` 64k，计入 `GpuProfile` 的新字段 `weather`。
-  - 远处：2–3 层以相机为中心的圆柱面"雨幕"，贴滚动的雨痕噪声，用很低的代价补足远处的密度，按雾衰减。
-- **雨痕方向和长度**：取相对速度 v = 下落速度 + 风 − 相机速度（相机速度由 FrameLoop 的相机位移给出），长度 = |v| × 曝光时间（约 1/60 s），面片沿 v 在屏幕上拉伸。这样相机前进时雨迎面而来，俯视时雨点朝远处收拢。
-- **雪**：下落速度约 1 m/s，加两个频率的正弦扰动（飘），雪片大小随距离做透视，近处可以做景深般的软边。
+  - 远处：2–3 层以相机为中心的圆柱面"雨幕"，按世界空间噪声滚动（不用固定贴图：ToyShop 的手绘雨幕被指出看得出重复），用很低的代价补足远处的密度，按雾衰减。
+- **位置（解析运动 + 世界格子）**：
+  - 锚点 ENU 空间按格宽 c（雨约 2 m、雪约 3 m）分成格子，每格放 k 个粒子；相机所在格子的整数坐标 (i, j, l) 由 CPU 用 float64 算出，实例 n 对应的格子 = 相机格子 + 实例在 N³ 网格里的偏移。网格跟着相机按整格跳，每个粒子由所在格子的整数坐标哈希出相位，所以相机移动时粒子在世界里不动（PlayCanvas 的吸附做法、linegel 技能的世界格子）。
+  - 位置 = 格子原点 + 哈希出的格内偏移 + 风的累计位移 W(t) − 下落速度 × t，竖直方向对格高取模（`fract`）回收；水平方向也对格宽取模，所以风再大粒子也不会离开它的格子范围。
+  - W(t) 是 CPU 上逐帧累加的 ∫风 dt（float64，对一个大周期取模后传入），风速一变不会让所有粒子一起跳（linegel 点名的坑）。下落速度也按时间算，不按帧（three 的示例按帧步进）。
+  - 淡出：按到相机的三维距离在盒子半宽的 60%–100% 范围内淡出，竖直方向在上下各 10% 范围内淡出，盖住取模回绕的接缝（PlayCanvas 的版本没有竖直淡出）。
+- **雨痕方向和长度**：取相对速度 v = 下落速度 + 风 − 相机速度（相机速度由 FrameLoop 的相机位移给出），长度 = |v| × 曝光时间（约 1/60 s），面片沿 v 在屏幕上拉伸。这样相机前进时雨迎面而来，俯视时雨点朝远处收拢。three 示例里那种只绕竖直轴转向相机的面片做不到这一点。
+- **雪**：下落速度约 1 m/s，水平方向加两个不同随机频率的正弦摆动（three 雪示例的做法：频率 = 随机数 × 0.4 量级，幅度按格宽缩放），再叠加风位移；雪片大小随距离做透视，近处可以做景深般的软边。雨和雪是同一套粒子，`elongate`（拉长比）和速度不同（PlayCanvas 用一个 `elongate` 参数切换）。
 - **光照**：亮度 = 天光 L0 + 太阳 × 相函数（逆光时雨痕亮），乘云量变暗。雨痕的透明度很低，靠数量和亮度可见。
 - **淡入淡出**：
   - 相机高度：在云底以下才显示，云底到 2 倍云底之间淡出。全球视角下没有降水（同 Mapbox 按缩放级别淡入）。
   - 屏幕中心变稀（`centerThinning`，借鉴 Mapbox），默认 0.3。
 - **室内不下雨**：进入楼层及以下层级时自动隐藏降水，语义同层级绑定的 `'outside'`（indoor-bim.md §6.5），直接用 `indoor.bindings` 实现，不另写判断。
-- **遮挡（二期）**：相机周围 ±50 m 的俯视仅深度图（256² / 512²，按档位），只画建筑树（`indoor.root`），3D Tiles 可选。粒子在遮挡面以下就丢弃，于是屋檐、连廊下不下雨。复用 `SunShadows` 的设施：自管的仅深度渲染目标、CPU float64 矩阵；只在相机移出半个范围或建筑内容变化时重画，静止时不画。按 AGENTS.md §7，这张深度纹理要挂在渲染目标上，尺寸不变。
+- **遮挡（二期）**：相机周围 ±50 m 的俯视高度图（256² / 512²，按档位），只画建筑树（`indoor.root`），3D Tiles 可选。粒子在遮挡面以下就丢弃，于是屋檐、连廊下不下雨。
+  - 照 three 雨示例的碰撞图：正交相机沿当地的上方向往下看，写的是**相对锚点的 ENU 高度**（单通道半浮点在 100 m 内的精度约 0.06 m，够用；不能写 ECEF 或椭球高的绝对值），最近邻采样。
+  - 复用 `SunShadows` 的设施：自管的渲染目标、CPU float64 矩阵；只在相机移出半个范围或建筑内容变化时重画，静止时不画。按 AGENTS.md §7，被材质长期绑定的目标尺寸不变，换档位时新建。
+  - 粒子在顶点阶段采样这张图（WebGL2 支持顶点纹理采样），两个后端相同。
+- **溅水与涟漪（二期，只在 WebGPU）**：需要"雨滴在哪里落地"的事件，用计算节点按 three 雨示例的做法：雨滴低于高度图表面时，在命中点写一个涟漪（位置、开始时间），涟漪画成外扩的细环（`uv` 到中心的距离 − 年龄），约 3 s 淡出。只在朝上的表面生成（法线·up 门槛），涟漪池满时计数、不挤掉别的。WebGL 后端不做溅水，只保留材质上的程序涟漪（见"表面"）。
 - **区域性（三期）**：开体积云时，降水强度乘相机处天气图的 `presence`，云下才下雨；远处在体积云的步进里，于云底以下加"雨柱"的密度（天气图 presence 高的地方），从高处能看到局部的降雨。
 - **镜头雨滴（三期，可选）**：display 阶段的后期效果。Shadertoy 上常见的 "Heartfelt" 一类是非商用许可，只能自己写。
 
 **5. 表面：湿润、积水、积雪（二期）**
 
-- **湿润**（照 Lagarde 的关系）：反照率 × mix(1, 0.45, wetness × 孔隙率)，粗糙度 → mix(r, 0.15, wetness)。孔隙率先按材质类别给默认值（混凝土高、金属玻璃为 0），以后可以从建筑文档的类别读。
-- **积水**：平坦度 smoothstep(0.95, 0.99, N·up) × 低频噪声 × wetness；积水处法线拉平、粗糙度接近 0、反照率更暗；下雨时叠加涟漪法线（程序生成的同心环，按时间相位）。没有环境贴图，反射只有太阳高光加天光 SH；平面反射或 SSR 不在本项。
-- **积雪**：mask = smoothstep(0.4, 0.85, N·up) × snowCover × 噪声，反照率混向 0.9、粗糙度 0.8。近处用遮挡图挡掉屋檐下，远处只看法线。没有法线的倾斜摄影用位置的屏幕导数求面法线（`SunShadows` 里已有同样的写法）。
+- **顺序与一张遮罩**（linegel 技能的投影顺序）：先由 `wetness` 改底色和粗糙度，再判断哪里能积水、积多少，最后下大雨时才开涟漪。湿润 / 积水只算一张遮罩，同时驱动粗糙度、底色和涟漪，避免几处各算各的对不上（例如粗糙度按涟漪遮罩变、底色按湿润变）。金属度保持干燥时的值。
+- **湿润**（照 Lagarde 的关系）：反照率 × mix(1, 0.45, wetness × 孔隙率)，粗糙度 → mix(r, 0.15, wetness)。孔隙率先按材质类别给默认值（混凝土高、金属玻璃为 0），以后可以从建筑文档的类别读。两个系数是暂定值，落地前对照 Lagarde 原文和实拍照片调。
+- **积水**：平坦度 smoothstep(0.95, 0.99, N·up) × 低频噪声 × wetness；积水处法线拉平、粗糙度接近 0、反照率更暗；下雨时叠加涟漪法线（程序生成的同心环，按时间相位；环形公式同 three 雨示例的涟漪）。没有环境贴图，反射只有太阳高光加天光 SH；平面反射或 SSR 不在本项。
+- **积雪**：mask = smoothstep(0.4, 0.85, N·up) × snowCover × 噪声，反照率混向 0.9、粗糙度 0.8。up 逐点取当地的大地法线（`geodeticNormal`，在着色器里由片元的相机相对位置加相机 ECEF 求出，或在园区尺度内用锚点的 up 近似），不能用固定的世界轴。近处用遮挡图挡掉屋檐下，远处只看法线。没有法线的倾斜摄影用位置的屏幕导数求面法线（`SunShadows` 里已有同样的写法）。
 - **作用范围**：
   - 建筑和设备（`MeshStandardNodeMaterial`）：改颜色和粗糙度。
   - 3D Tiles（多数是无光照的倾斜摄影）：只做变暗和积雪，湿润时加一个太阳高光项。
@@ -936,9 +974,9 @@ viewer.weather.set({
 
 | 期 | 内容 | 规模 |
 | --- | --- | --- |
-| 一 | `viewer.weather`（预设、逐项覆盖、过渡、风统一）；雾与能见度（空气透视、天空、地球、体积云、泼溅）及加载联动；阴天变暗；雨雪的近处粒子和远处雨幕、相对速度、相机高度淡入、室内自动隐藏；档位字段；演示面板与 `?weather=` 参数；示例 `examples/weather`、手册新章节；纯函数单测 | 中（约 6–8 人日） |
-| 二 | 降水遮挡图；湿润、积水、涟漪、积雪（建筑、3D Tiles、地球），与楼层 AO 的颜色节点合并；闪电；`weatherFromObservation` | 中到大（约 8–10 人日） |
-| 三 | 体积云里的雨柱与按天气图的区域降水、镜头雨滴、多块天气区域、froxel 体积雾 | 按需求 |
+| 一 | `viewer.weather`（预设、逐项覆盖、过渡、风统一）；雾与能见度（空气透视、天空、地球、体积云、泼溅、雾层起伏、霾的散射 / 吸收）及加载联动（剔除与画面分开）；阴天变暗；雨雪的近处粒子（解析运动 + 世界格子 + 风位移积分）和远处雨幕、相对速度、距离与竖直淡出、相机高度淡入、室内自动隐藏；档位字段；演示面板与 `?weather=` 参数；示例 `examples/weather`、手册新章节；纯函数单测 | 中（约 6–8 人日） |
+| 二 | 降水遮挡图（俯视高度图）；湿润、积水、涟漪、积雪（建筑、3D Tiles、地球），与楼层 AO 的颜色节点合并；溅水与落点涟漪（WebGPU 计算节点）；雾中模糊；闪电；`weatherFromObservation` | 中到大（约 8–10 人日） |
+| 三 | 体积云里的雨柱与按天气图的区域降水、镜头雨滴、多块天气区域、灯光在雾里的光柱（先试 `VolumeNodeMaterial`，再考虑 froxel）、雨痕外观贴图数组 | 按需求 |
 
 #### 验收
 
@@ -946,7 +984,9 @@ viewer.weather.set({
   - Koschmieder 换算；
   - 指数高度雾的解析积分对照数值积分（含 Δh → 0 的极限）；
   - 预设完整性，过渡插值的端点和单调性；
-  - 粒子盒子取模在原点平移下连续（相机移动时粒子不跳）；
+  - 世界格子哈希在相机跨格时连续（相机移动时粒子在世界里不动）；
+  - 风速、风向突变时粒子位置连续（风位移是积分，不是"当前风速 × 总时间"）；
+  - 下落距离只取决于经过的时间，与帧率无关；
   - 相对速度和雨痕方向；
   - 相机高度淡入；
   - WMO 代码映射。
@@ -966,10 +1006,26 @@ viewer.weather.set({
 - ArcGIS：[RainyWeather](https://developers.arcgis.com/javascript/latest/api-reference/esri-views-3d-environment-RainyWeather.html)、[SnowyWeather](https://developers.arcgis.com/javascript/latest/api-reference/esri-views-3d-environment-SnowyWeather.html)、[FoggyWeather](https://developers.arcgis.com/javascript/latest/references/core/views/3d/environment/FoggyWeather/)、[示例 scene-weather](https://developers.arcgis.com/javascript/latest/sample-code/scene-weather/)、[arcgis-weather 组件](https://developers.arcgis.com/javascript/latest/references/map-components/arcgis-weather)
 - Mapbox：[雨的示例](https://docs.mapbox.com/mapbox-gl-js/example/rain/)、[雪的示例](https://docs.mapbox.com/mapbox-gl-js/example/snow/)、[样式规范 rain](https://docs.mapbox.com/style-spec/reference/rain/)
 - CesiumJS 社区：[Cesium weather effects（论坛）](https://community.cesium.com/t/cesium-weather-effects/39283)、[Raindrop effect in CesiumJS](https://community.cesium.com/t/raindrop-effect-in-cesiumjs/28849)、[PostProcessStage 雨雪（CSDN）](https://blog.csdn.net/qq_35956444/article/details/129367602)
-- three.js：本仓库 `node_modules/three/src/nodes/fog/Fog.js`（r187）；[论坛：雨滴碰撞的做法](https://discourse.threejs.org/t/making-rain-drop-collision/66226)
+- three.js：本仓库 `node_modules/three/src/nodes/fog/Fog.js`（r187）；r187 示例源码 [webgpu_compute_particles_rain](https://raw.githubusercontent.com/mrdoob/three.js/r187/examples/webgpu_compute_particles_rain.html)、[webgpu_compute_particles_snow](https://raw.githubusercontent.com/mrdoob/three.js/r187/examples/webgpu_compute_particles_snow.html)、[webgpu_volume_lighting](https://raw.githubusercontent.com/mrdoob/three.js/r187/examples/webgpu_volume_lighting.html)、[webgpu_custom_fog](https://raw.githubusercontent.com/mrdoob/three.js/r187/examples/webgpu_custom_fog.html)、[webgpu_custom_fog_scattering](https://raw.githubusercontent.com/mrdoob/three.js/r187/examples/webgpu_custom_fog_scattering.html)；[论坛：雨滴碰撞的做法](https://discourse.threejs.org/t/making-rain-drop-collision/66226)
+- takram：[three-geospatial 仓库](https://github.com/takram-design-engineering/three-geospatial)、[three-clouds README](https://cdn.jsdelivr.net/npm/@takram/three-clouds@0.7.4/README.md)、[three-atmosphere README](https://cdn.jsdelivr.net/npm/@takram/three-atmosphere/README.md)、[AerialPerspectiveNode.ts（0.18.0）](https://cdn.jsdelivr.net/npm/@takram/three-atmosphere@0.18.0/src/webgpu/AerialPerspectiveNode.ts)
+- [linegel 的 rain, snow and wet surfaces 技能](https://github.com/linegel/threejs-complete-set-of-skill/blob/main/skills/threejs-rain-snow-and-wet-surfaces/SKILL.md)、[PlayCanvas gsplat-weather.mjs](https://app.unpkg.com/playcanvas@2.21.1/files/scripts/esm/gsplat/gsplat-weather.mjs)、[three.quarks](https://npmjs.com/package/three.quarks)、[@newkrok/three-particles](https://newkrok.github.io/three-particles/api/)
+- CesiumJS：[Fog.js（@cesium/engine 26.1.0）](https://app.unpkg.com/@cesium/engine@26.1.0/files/Source/Scene/Fog.js)、[Fog 参考文档](https://cesium.com/learn/cesiumjs/ref-doc/Fog.html)
 - Unreal 插件的遮挡与表面层：[Weather Dynamics](https://forums.unrealengine.com/t/timursibatov-weather-dynamics-dynamic-weather-snow-rain-storms-accumulation/2851892)、[Orbit: Weather & Seasons](https://forums.unrealengine.com/t/orbit-weather-seasons-bp/64573/99)
 - 湿润材质：[Jensen 等，Rendering of wet materials](https://graphics.cs.yale.edu/publications/rendering-wet-materials)、[Lagarde 雨的系列（目录）](https://3dvf.com/actualite-5676-sebastien-lagarde-simulation-pluie-en-jeu-video-html/)、[Real-time wetting of porous media](https://hal.archives-ouvertes.fr/hal-01026512)
-- 📚 项（Tatarchuk 2006、Tariq 2007、Garg & Nayar 2006、Wronski 2014、Hillaire 2015、Lagarde 原文）本次检索额度用完，没有取得链接，落地前补上。
+- 雨：[Tatarchuk & Isidoro（Eurographics 数字图书馆）](https://diglib.eg.org/items/b4d11d22-3e3d-4ac5-b33c-6b091143add1/full)、[SIGGRAPH 2006 课程章节](https://advances.realtimerendering.com/s2006/Chapter3-Artist-Directable_Real-Time_Rain_Rendering_in_City_Environments.pdf)、[MSR-TR-2006-102](https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/RealTimeRain_MSTR.pdf)、[NVIDIA D3D10 SDK 示例目录](https://developer.download.nvidia.com/SDK/10.5/direct3d/samples.html)、[Garg & Nayar（SIGGRAPH 档案）](https://history.siggraph.org/?p=113590)
+- 体积雾：[Wronski，SIGGRAPH 2014 幻灯片](https://www.advances.realtimerendering.com/s2014/wronski/bwronski_volumetric_fog_siggraph2014.pdf)
+
+#### 调研状态（2026-12-15）
+
+规划所需的调研已经完成：API 形态、雾、降水、遮挡、表面、闪电的做法都有来源或已核实的实现可以对照。开工前还剩几项，都不改变方案的结构：
+
+| 项 | 影响 | 什么时候补 |
+| --- | --- | --- |
+| Lagarde 博客正文（湿润的具体系数、孔隙率的取值） | 二期湿润的两个暂定系数 | 二期开工前 |
+| Hillaire 2015 原文、three `VolumeNodeMaterial` 内部（灯光和阴影在体积里怎么采样） | 只影响三期的光柱 | 三期 |
+| NVIDIA 雨示例白皮书（作者、雨痕贴图的许可） | 只在做雨痕贴图数组时需要 | 三期 |
+| 观测数据到降水强度的分级（mm/h 的门槛，WMO 天气代码表）、Open-Meteo 一类接口的许可与署名 | `weatherFromObservation` 和演示用的数据源 | 二期 |
+| three 雪示例里静止雪片的图层设置 | 只是读源码时的疑点，本方案不照搬那部分 | 不需要 |
 
 ### M5 工程与工具（持续）
 
