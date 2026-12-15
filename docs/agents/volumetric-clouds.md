@@ -2,6 +2,8 @@
 
 相机降到约 300 km 以下时，`viewer.clouds` 从覆盖全球的云壳过渡到立体的积云层：可以从地面仰望、飞进云里、从云上俯瞰，开"太阳光照"时云在地面、建筑和 3D Tiles 上投下随风移动的影子。API 见 [docs/api.md](../api.md) §1.13；远看的云壳见 [intro-and-navigation.md](intro-and-navigation.md) §3。
 
+> 规划（2026-12-15，未实施）：云壳和体积云连同本文列出的文件将迁进天气子路径模块 `terra-viewer/weather`（`weatherKit(viewer).clouds`），云影改走主入口的太阳遮挡图槽位，见 [roadmap.md](roadmap.md) §3 M4.10"模块划分"。迁移是纯重构，本文的算法和规则不变，届时只改路径。
+
 | 模块 | 职责 |
 | --- | --- |
 | `clouds/VolumetricClouds.ts` | 后期效果（linear 阶段，`order = -50`）：渲染目标、帧状态（风、天气图锚点、重投影的上一帧位姿）、噪声体、何时重画天气图和云影图 |
