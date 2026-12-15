@@ -335,6 +335,10 @@ export interface EnvironmentState {
   localScene: boolean;
   /** An entered building stands on the studio backdrop (more than half faded in): no sky either. */
   studioBackdrop: boolean;
+  /** Height of the ground under the camera above the ellipsoid, meters (the terrain, or the last collision query without the globe; 0 until known). */
+  groundHeight: number;
+  /** The view is inside a building: its level is a floor or something on one (room, device, element). Weather stays outside. */
+  indoors: boolean;
 }
 
 /**

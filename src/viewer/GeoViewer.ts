@@ -254,6 +254,8 @@ export class GeoViewer {
     skyLight: null,
     localScene: false,
     studioBackdrop: false,
+    groundHeight: 0,
+    indoors: false,
   };
   private readonly frameLoop: FrameLoop;
   private readonly picking: ViewerPicking;
@@ -1117,6 +1119,10 @@ export class GeoViewer {
     e.skyLight = light?.sh ?? null;
     e.localScene = this.localScene.engaged;
     e.studioBackdrop = (this.backdrop.amount.value as number) > 0.5;
+    const c = this.state.cameraCarto;
+    e.groundHeight = this.state.showGlobe ? (this.globe.getHeight(c.longitude, c.latitude) ?? this.state.viewGround) : this.state.viewGround;
+    const level = this.indoor.current;
+    e.indoors = level !== null && level.type !== 'building';
     return e;
   }
 

@@ -92,7 +92,17 @@ export interface IndoorQuality {
 }
 
 /**
- * Volumetric cloud settings of a tier (`viewer.clouds.volumetric`). The cost grows with the
+ * Weather settings of a tier (`terra-viewer/weather`). Rain and snow near the camera are
+ * instanced quads placed in the shader (no buffers per frame): the cost is the particles
+ * times the pixels each covers, nearly all of them tiny.
+ */
+export interface WeatherQuality {
+  /** Rain and snow particles around the camera at full precipitation. */
+  particles: number;
+}
+
+/**
+ * Volumetric cloud settings of a tier (`weatherKit(viewer).clouds`, `terra-viewer/weather`). The cost grows with the
  * traced pixels (a quarter of the history per frame) times the steps.
  */
 export interface CloudQuality {
@@ -157,6 +167,8 @@ export interface GpuProfile {
   orderIndependentTransparency: boolean;
   /** Volumetric clouds near the ground. */
   clouds: CloudQuality;
+  /** Weather of `terra-viewer/weather` (M4.10). */
+  weather: WeatherQuality;
 }
 
 const PROFILES: Record<GpuTier, GpuProfile> = {
@@ -185,6 +197,7 @@ const PROFILES: Record<GpuTier, GpuProfile> = {
     shadows: { enabled: false, mapSize: 1024 },
     orderIndependentTransparency: false,
     clouds: { volumetric: false, historyPixels: 160_000, steps: 48, lightSteps: 4, shadowMapSize: 256, weatherSize: 512 },
+    weather: { particles: 4_000 },
   },
   // Current integrated graphics (Intel Xe / Arc, Radeon 600M-800M), entry discrete cards.
   medium: {
@@ -211,6 +224,7 @@ const PROFILES: Record<GpuTier, GpuProfile> = {
     shadows: { enabled: true, mapSize: 2048 },
     orderIndependentTransparency: false,
     clouds: { volumetric: true, historyPixels: 300_000, steps: 64, lightSteps: 5, shadowMapSize: 512, weatherSize: 1024 },
+    weather: { particles: 16_000 },
   },
   // Discrete cards (4 GB and up), Apple silicon.
   high: {
@@ -237,6 +251,7 @@ const PROFILES: Record<GpuTier, GpuProfile> = {
     shadows: { enabled: true, mapSize: 2048 },
     orderIndependentTransparency: false,
     clouds: { volumetric: true, historyPixels: 520_000, steps: 96, lightSteps: 6, shadowMapSize: 512, weatherSize: 1024 },
+    weather: { particles: 32_000 },
   },
   // 12 GB cards and up, picked explicitly: large screens, long flights without reloading.
   ultra: {
@@ -263,13 +278,14 @@ const PROFILES: Record<GpuTier, GpuProfile> = {
     shadows: { enabled: true, mapSize: 4096 },
     orderIndependentTransparency: true,
     clouds: { volumetric: true, historyPixels: 1_000_000, steps: 128, lightSteps: 6, shadowMapSize: 1024, weatherSize: 1024 },
+    weather: { particles: 64_000 },
   },
 };
 
 /** The settings of a tier (a fresh copy, safe to modify). @advanced */
 export function gpuProfile(tier: GpuTier): GpuProfile {
   const p = PROFILES[tier];
-  return { ...p, globe: { ...p.globe }, tiles: { ...p.tiles }, indoor: { ...p.indoor }, splats: { ...p.splats }, shadows: { ...p.shadows }, clouds: { ...p.clouds } };
+  return { ...p, globe: { ...p.globe }, tiles: { ...p.tiles }, indoor: { ...p.indoor }, splats: { ...p.splats }, shadows: { ...p.shadows }, clouds: { ...p.clouds }, weather: { ...p.weather } };
 }
 
 /** `low` / `medium` / `high` / `ultra` (any case, surrounding spaces ignored), else undefined. @advanced */
