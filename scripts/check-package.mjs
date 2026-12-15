@@ -40,7 +40,10 @@ const BUDGETS = [
   { file: 'effects.js', raw: 64, gzip: 19.5 },
   // 2026-12-15: the terra-viewer/weather subpath, the clouds moved out of the entry (M4.10 W0): 70.7 / 22.7
   // (the entry went 914.2 / 270.0 → 849.1 / 259.4; its budget is kept for the environment hooks of phase 1).
-  { file: 'weather.js', raw: 78, gzip: 25 },
+  // 2026-12-15: 78 → 120, gzip 25 → 38 for weather phase 1 (one weather state with presets and
+  // transitions, rain and snow with the far rain curtain): 107.7 / 33.2 then; the entry grew to
+  // 855.9 / 259.9 for the fog and sky cover hooks, within its budget.
+  { file: 'weather.js', raw: 120, gzip: 38 },
   { file: 'assets/tileMesh.worker', raw: 220, gzip: 115 },
   { file: 'assets/vector.worker', raw: 28, gzip: 9.2 },
   { file: 'assets/clusterTree.worker', raw: 8, gzip: 3.4 },

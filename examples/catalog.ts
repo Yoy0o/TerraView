@@ -118,6 +118,13 @@ export const EXAMPLES: ExampleInfo[] = [
     group: 'scene',
   },
   {
+    id: 'weather',
+    title: '天气：雾、阴天、雨雪',
+    summary: '天气预设与过渡、能见度与雾、阴天变暗、雨雪粒子和风；室内与高空自动淡出。',
+    guide: 'weather',
+    group: 'scene',
+  },
+  {
     id: 'local-scene',
     title: '局部场景（沙盘）',
     summary: '只显示一块圆形、矩形或多边形区域：侧壁、展台背景、相机活动范围。',

@@ -5,7 +5,7 @@ import { angleDelta, DEG2RAD } from '../src/core/math';
 import { cameraUp, getHeadingPitch, orientationFromHeadingPitch, rayFromNdc } from '../src/viewer/cameraMath';
 import { GlobeCameraController } from '../src/viewer/GlobeCameraController';
 import { INTRO_DEFAULTS, introHeightScale, introSpinAngle, introSpinProfile, playIntroSpin } from '../src/viewer/IntroAnimation';
-import { hasStartupFlight, parseCloudParams, parseFlag, parseIntroParams, parseNumber } from '../demo/ui/urlOptions';
+import { hasStartupFlight, parseCloudParams, parseFlag, parseIntroParams, parseNumber, parseWeatherParams } from '../demo/ui/urlOptions';
 
 const E = Ellipsoid.WGS84;
 
@@ -332,6 +332,14 @@ describe('URL options', () => {
     // Out of range or absent: nothing (the saved settings and the tier stay in charge).
     expect(parseCloudParams(q('cloudBase=99999&cloudWind=-1&cloudDensity=0')).options.volumetric).toBeUndefined();
     expect(parseCloudParams(q('clouds=1')).options.volumetric).toBeUndefined();
+  });
+
+  it('builds the startup weather', () => {
+    expect(parseWeatherParams(q('weather=Rain&visibility=1500&precipitation=0.3&weatherFade=4'))).toEqual({ options: { preset: 'rain', visibility: 1500, precipitation: 0.3 }, duration: 4 });
+    expect(parseWeatherParams(q('visibility=inf')).options).toEqual({ visibility: Infinity });
+    // Unknown presets and values out of range are ignored; nothing valid: no weather.
+    expect(parseWeatherParams(q('weather=hail&visibility=5&precipitation=2'))).toEqual({ options: null, duration: 0 });
+    expect(parseWeatherParams(q('clouds=1')).options).toBeNull();
   });
 
   it('detects startup data that flies the camera', () => {

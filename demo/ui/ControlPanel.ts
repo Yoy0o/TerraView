@@ -19,7 +19,7 @@ import {
   type TilesetSource,
   XYZImageryProvider,
 } from 'terra-viewer';
-import { weatherKit } from 'terra-viewer/weather';
+import { weatherKit, type WeatherOptions, type WeatherPreset } from 'terra-viewer/weather';
 import { h, section, slider, toggle } from './dom';
 import { describeError } from './errors';
 import { autoRotateLabel } from './NavigationBar';
@@ -355,6 +355,7 @@ export class ControlPanel {
       ),
       time.root,
       h('div', { class: 'row' }, play, now),
+      ...this.weatherControls(),
       ...this.cloudControls(),
       ...this.introControls(),
     );
@@ -413,7 +414,75 @@ export class ControlPanel {
       },
       '远看是覆盖全球的动态云层（约 500 km 以下淡出），近地是体积云（可在下方关闭）',
     );
+    // The weather sets the clouds' visibility, coverage, base and wind: show where it left them.
+    weatherKit(this.viewer).events.on('settled', () => {
+      const now = clouds.getOptions();
+      coverage.setValue(now.coverage);
+      base.setValue(now.volumetric.bottom);
+      wind.setValue(now.volumetric.windSpeed);
+      (show.querySelector('input') as HTMLInputElement).checked = now.visible;
+      detail.hidden = !now.visible;
+    });
     return [show, detail];
+  }
+
+  /**
+   * Weather (terra-viewer/weather): presets with a 4 s transition, then visibility, rain / snow and
+   * wind over them. Not saved: `?weather=rain` sets it for a visit. After a preset the weather
+   * owns the clouds' coverage and wind until the host changes them again.
+   */
+  private weatherControls(): HTMLElement[] {
+    const weather = weatherKit(this.viewer);
+    const names: [WeatherPreset, string][] = [
+      ['clear', '晴'],
+      ['cloudy', '多云'],
+      ['overcast', '阴'],
+      ['rain', '雨'],
+      ['storm', '暴雨'],
+      ['snow', '雪'],
+      ['fog', '雾'],
+      ['haze', '霾'],
+    ];
+    // Visibility on a log scale: 0 → 100 m … 0.9 → 50 km, the right end (1) → no fog.
+    const toVisibility = (x: number) => (x >= 0.999 ? Infinity : 100 * Math.pow(500, x / 0.9));
+    const fromVisibility = (v: number) => (Number.isFinite(v) ? Math.min(0.9, Math.max(0, (0.9 * Math.log(v / 100)) / Math.log(500))) : 1);
+    const formatVisibility = (x: number) => {
+      const v = toVisibility(x);
+      return !Number.isFinite(v) ? '无雾' : v >= 1000 ? `${(v / 1000).toFixed(v >= 10_000 ? 0 : 1)} km` : `${Math.round(v)} m`;
+    };
+    const visibility = slider('能见度', { min: 0, max: 1, step: 0.01, value: 1, format: formatVisibility }, (x) => apply({ visibility: toVisibility(x) }));
+    const precipitation = slider('降水', { min: 0, max: 1, step: 0.05, value: 0, format: (x) => (x === 0 ? '无' : `${Math.round(x * 100)}%`) }, (x) => apply({ precipitation: x }));
+    const wind = slider('地面风', { min: 0, max: 20, step: 0.5, value: 0, format: (x) => `${x.toFixed(1)} m/s` }, (x) => apply({ wind: { speed: x } }));
+    const snow = toggle('降雪', false, (on) => apply({ precipitationType: on ? 'snow' : 'rain' }), '雨换成雪（过渡时两种粒子交叉淡化）');
+    const paused = toggle('暂停雨雪', weather.paused, (on) => (weather.paused = on), '雨雪停在当前位置，画面可以静止并做超采样；云按自己的风继续移动');
+    const chips = names.map(([preset, label]) => {
+      const b = h('button', { class: 'chip', title: preset }, label);
+      b.addEventListener('click', () => apply({ preset }, 4));
+      return b;
+    });
+    const detail = h('div', { class: 'stack' }, visibility.root, precipitation.root, wind.root, h('div', { class: 'row' }, snow, paused));
+    const sync = () => {
+      const w = weather.get();
+      detail.hidden = w === null;
+      chips.forEach((b, i) => b.classList.toggle('active', w?.preset === names[i][0]));
+      if (!w) return;
+      visibility.setValue(fromVisibility(w.visibility));
+      precipitation.setValue(w.precipitation);
+      wind.setValue(w.wind.speed);
+      (snow.querySelector('input') as HTMLInputElement).checked = w.precipitationType === 'snow';
+    };
+    const apply = (options: WeatherOptions, duration = 0) => {
+      weather.set(options, { duration });
+      sync();
+    };
+    // Set by ?weather before the panel was built.
+    weather.events.on('change', sync);
+    sync();
+    return [
+      h('div', { class: 'subhead', title: '雾、阴天变暗、雨雪、云量和风由一个天气状态统一驱动（terra-viewer/weather），切换预设时 4 秒过渡' }, '天气'),
+      h('div', { class: 'chips' }, ...chips),
+      detail,
+    ];
   }
 
   /** Opening spin: play on startup (saved), replay now. */

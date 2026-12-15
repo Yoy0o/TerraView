@@ -134,6 +134,63 @@ test('demo: volumetric clouds near the ground, cloud shadows, dispose', async ({
   expect(w.errors).toEqual([]);
 });
 
+test('demo: weather (rain, fog, overcast), height fade, pause, dispose', async ({ page, baseURL }, info) => {
+  const w = await watch(page, baseURL!);
+  const backend = backendOf(info);
+  // 60 m above flat ground, looking at the horizon; the low tier keeps the particles few under software rendering.
+  await page.goto(`/?imagery=debug&noterrain&intro=0&gpu=low&weather=rain${backend === 'WebGL2' ? '&webgl' : ''}#116.39,39.9,60,0,0`);
+  const { software } = await probeBackend(page, info);
+  await waitForViewer(page, 'viewer', backend);
+  await waitForGlobe(page, ['viewer'], { drained: !software });
+  await framesOf(page, 'viewer', 6);
+
+  const read = () =>
+    page.evaluate(() => {
+      const v = (window as unknown as SmokeWindow).viewer!;
+      const weather = (window as unknown as { weather: WeatherKit }).weather;
+      const fx = v.postProcessing.get('precipitation');
+      return {
+        preset: weather.get()?.preset ?? null,
+        precipitation: fx?.active === true,
+        frameRate: fx?.frameRate ?? 0,
+        gpuBytes: fx?.gpuBytes ?? 0,
+        visibility: v.fog.get().visibility,
+        fogActive: v.fog.active,
+        skyCover: v.skyCover,
+      };
+    });
+  const rain = await read();
+  expect(rain.preset).toBe('rain');
+  expect(rain.precipitation).toBe(true);
+  expect(rain.frameRate).toBeGreaterThan(0);
+  expect(rain.gpuBytes).toBeGreaterThan(0);
+  expect(rain.visibility).toBe(6000);
+  expect(rain.fogActive).toBe(true);
+  expect(rain.skyCover).toBeGreaterThan(0.5);
+
+  // Paused: the drops hold still and ask for no frames.
+  await page.evaluate(() => ((window as unknown as { weather: WeatherKit }).weather.paused = true));
+  await framesOf(page, 'viewer', 2);
+  expect((await read()).frameRate).toBe(0);
+
+  // High above the cloud base the rain fades out (the fog stays up to 20 km above the ground).
+  await page.evaluate(() => {
+    const v = (window as unknown as SmokeWindow).viewer!;
+    v.setView({ ...v.getView(), height: 5000 });
+  });
+  await framesOf(page, 'viewer', 3);
+  const high = await read();
+  expect(high.precipitation).toBe(false);
+  expect(high.fogActive).toBe(true);
+
+  // Disposing the viewer disposes the kit: the fog and sky cover it set go with it.
+  await page.evaluate(() => (window as unknown as SmokeWindow).viewer!.dispose());
+  await expect.poll(() => liveWorkers(page)).toBe(0);
+
+  expect(w.blocked, 'requests to other origins').toEqual([]);
+  expect(w.errors).toEqual([]);
+});
+
 test('demo: local scene (sandbox) enter, pick, exit', async ({ page, baseURL }, info) => {
   const w = await watch(page, baseURL!);
   const backend = backendOf(info);

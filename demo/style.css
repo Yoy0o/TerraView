@@ -243,7 +243,8 @@ input:focus {
   font-size: 12px;
 }
 
-.chip:hover {
+.chip:hover,
+.chip.active {
   border-color: var(--accent);
   background: var(--accent-soft);
 }

@@ -13,6 +13,9 @@
  *   ?cloudVolumetric=0|1  volumetric clouds near the ground off / on (default: the GPU tier's)
  *   ?cloudBase=<m>        ?cloudThickness=<m>   ?cloudWind=<m/s>   ?cloudWindHeading=<deg>
  *   ?cloudDensity=0.1..4  ?cloudShadows=0|1
+ *   ?weather=<preset>     clear | cloudy | overcast | rain | storm | snow | fog | haze (terra-viewer/weather)
+ *   ?visibility=<m>       fog visibility (meters, 20–200000; 0 or inf: no fog)   ?precipitation=0..1
+ *   ?weatherFade=<s>      seconds the startup weather fades in (default 0)
  *   ?cull=0|1             contribution culling of small devices / components off / on
  *   ?cullThreshold=0..1   share of the viewport below which they are culled (0.005 = 0.5 %)
  *   ?cullHysteresis=0..1  ?cullInterval=<frames>   ?cullSelector=<entity selector, e.g. .thing>
@@ -31,7 +34,7 @@
  * from the GPU tier).
  */
 import { compileSelector, type ContributionCullingOptions, type IntroSpinOptions, type SplatLayerOptions, type SplatUpAxis } from 'terra-viewer';
-import type { CloudOptions, VolumetricCloudOptions } from 'terra-viewer/weather';
+import { isWeatherPreset, type CloudOptions, type VolumetricCloudOptions, type WeatherOptions } from 'terra-viewer/weather';
 
 /** '1' / 'true' / 'on' / '' (bare flag) → true, '0' / 'false' / 'off' → false, absent or other → undefined. */
 export function parseFlag(params: URLSearchParams, name: string): boolean | undefined {
@@ -100,6 +103,29 @@ export function parseCloudParams(params: URLSearchParams): CloudParams {
   set('shadows', parseFlag(params, 'cloudShadows'));
   if (Object.keys(volumetric).length > 0) options.volumetric = volumetric;
   return { visible: parseFlag(params, 'clouds'), options };
+}
+
+export interface WeatherParams {
+  /** The weather to set at startup (null: none asked for, the weather stays off). */
+  options: WeatherOptions | null;
+  /** Seconds it fades in. */
+  duration: number;
+}
+
+/** `?weather` / `?visibility` / `?precipitation` / `?weatherFade`: the startup weather, null when none of them is valid. */
+export function parseWeatherParams(params: URLSearchParams): WeatherParams {
+  const options: WeatherOptions = {};
+  const preset = params.get('weather')?.trim().toLowerCase();
+  if (preset && isWeatherPreset(preset)) options.preset = preset;
+  const vis = params.get('visibility')?.trim().toLowerCase();
+  if (vis === '0' || vis === 'inf' || vis === 'infinity') options.visibility = Infinity;
+  else {
+    const v = parseNumber(params, 'visibility', 20, 200_000);
+    if (v !== undefined) options.visibility = v;
+  }
+  const precipitation = parseNumber(params, 'precipitation', 0, 1);
+  if (precipitation !== undefined) options.precipitation = precipitation;
+  return { options: Object.keys(options).length > 0 ? options : null, duration: parseNumber(params, 'weatherFade', 0, 600) ?? 0 };
 }
 
 export interface CullingParams {

@@ -11,7 +11,7 @@ import { NavigationBar } from './ui/NavigationBar';
 import { loadSettings } from './ui/settings';
 import { StatusBar } from './ui/StatusBar';
 import { SPLAT_DEMO_SITE } from './data/demoSplats';
-import { hasStartupFlight, parseCloudParams, parseCullingParams, parseFlag, parseIntroParams, parseNumber, parseSplatParams } from './ui/urlOptions';
+import { hasStartupFlight, parseCloudParams, parseCullingParams, parseFlag, parseIntroParams, parseNumber, parseSplatParams, parseWeatherParams } from './ui/urlOptions';
 
 const DEFAULT_VIEW: ViewPosition = { longitude: 112, latitude: 26, height: 1.75e7, heading: 0, pitch: -90 };
 
@@ -59,6 +59,8 @@ async function main(): Promise<void> {
 
   // ?clouds / ?cloudCoverage / … and ?intro / ?introDuration / … (demo/ui/urlOptions.ts) override the saved settings for this visit.
   const cloudParams = parseCloudParams(params);
+  // ?weather=rain / ?visibility / ?precipitation: the weather for this visit (not saved).
+  const weatherParams = parseWeatherParams(params);
   const introParams = parseIntroParams(params);
   // ?cull / ?cullThreshold / … : contribution culling of small devices (off unless ?cull=1).
   const cullParams = parseCullingParams(params);
@@ -116,6 +118,8 @@ async function main(): Promise<void> {
       ...(typeof cloudParams.options.volumetric === 'object' ? cloudParams.options.volumetric : {}),
     },
   });
+
+  if (weatherParams.options) weather.set(weatherParams.options, { duration: weatherParams.duration });
 
   viewer.atmosphere = settings.atmosphere;
   viewer.lighting = settings.lighting;
