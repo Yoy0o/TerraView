@@ -83,7 +83,7 @@ The parentheses after each item give the entry API; usage is in [docs/api.md](do
 - **Physically based atmosphere**: single scattering for Rayleigh + Mie + ozone, sky per pixel and ground aerial perspective per vertex; a map mode (original imagery colors) and a realistic lighting mode (sun position from date and time, day and night, twilight, sunset colors). A starfield that rotates with sidereal time.
 - **Lighting follows the atmosphere**: under realistic lighting, the sunlight color and sky light (spherical-harmonics probe) for buildings and 3D Tiles are computed by a CPU version of the same atmosphere model; buildings, equipment, 3D Tiles and globe tiles share the same aerial perspective (`viewer.lighting`, `viewer.date`).
 - **Sun shadows**: buildings and equipment cast time-dependent shadows onto themselves, the ground and 3D Tiles; the shadow map is fitted to "buildings ∩ view" and texel-snapped, so edges do not shimmer as the camera moves, and it is redrawn only when something changes (`viewer.shadows`).
-- **Clouds**: from afar, a cloud shell covering the whole globe (procedural noise or a custom cloud map, drifting eastward); below about 300 km the camera transitions into **volumetric clouds**: you can look up at them from the ground, fly into them, look down on them from above; clouds are occluded by mountains and buildings, and with lighting on they cast wind-driven cloud shadows on the ground, buildings and 3D Tiles. Low-resolution interleaved tracing plus temporal reprojection; the weather map is redrawn only when it moves (`viewer.clouds`, [volumetric-clouds.md](docs/agents/volumetric-clouds.md) (Chinese)).
+- **Clouds**: from afar, a cloud shell covering the whole globe (procedural noise or a custom cloud map, drifting eastward); below about 300 km the camera transitions into **volumetric clouds**: you can look up at them from the ground, fly into them, look down on them from above; clouds are occluded by mountains and buildings, and with lighting on they cast wind-driven cloud shadows on the ground, buildings and 3D Tiles. Low-resolution interleaved tracing plus temporal reprojection; the weather map is redrawn only when it moves (subpath `terra-viewer/weather`, no cost when unused, `weatherKit(viewer).clouds`, [volumetric-clouds.md](docs/agents/volumetric-clouds.md) (Chinese)).
 
 ### 3D Tiles
 
@@ -245,8 +245,10 @@ const resume = viewer.interaction.pause({ blockDefault: true });
 ### Local scene, clouds and navigation
 
 ```ts
+import { weatherKit } from 'terra-viewer/weather';                                                 // clouds live in a subpath, no cost when unused
+
 await viewer.localScene.enter({ region: { type: 'circle', center: [116.39, 39.91], radius: 3000 } }); // meters
-viewer.clouds.set({ volumetric: { enabled: true, bottom: 1500, thickness: 1200 } });                 // meters
+weatherKit(viewer).clouds.set({ visible: true, volumetric: { enabled: true, bottom: 1500, thickness: 1200 } }); // meters
 viewer.navigation.home();
 await viewer.playIntro();
 ```
@@ -395,8 +397,7 @@ src/            SDK source, built into the npm package
 ├─ core/        Ellipsoid, geodesy, EGM96, sun position, events, language, errors, GPU memory tiers
 ├─ globe/       Quadtree globe, load scheduling, imagery sources, terrain sources (terrain/), tile materials, Worker meshing
 ├─ atmosphere/  Atmospheric scattering nodes and CPU version, lighting that follows the atmosphere, starfield
-├─ clouds/      Cloud shell, volumetric clouds, noise Worker
-├─ lighting/    Sun shadows, cloud shadows
+├─ lighting/    Sun shadows, receiver nodes for sun occlusion maps (cloud shadows etc.)
 ├─ tiles3d/     3D Tiles layer, node materials and fade, LOD policy, feature picking
 ├─ splats/      Gaussian splats: format decoding (Worker), budget, BVH picking, geo-anchoring
 ├─ vector/      GeoJSON layer, vector Worker, labels
@@ -406,6 +407,7 @@ src/            SDK source, built into the npm package
 ├─ local/       Local scene: side walls, dimming outside the region, orchestration
 ├─ post/        Post-processing pipeline, outline, glow, supersampling, color grading, level transitions, transparency blending
 ├─ effects/     Subpath terra-viewer/effects: scans, walls, fly lines, flow lines, bloom, LUT
+├─ weather/     Subpath terra-viewer/weather: cloud shell, volumetric clouds, noise Worker
 └─ viewer/      GeoViewer and its parts, camera controller and flights, navigation, interaction, pick buffer
 demo/           Demo app, not in the package: main.ts, ui/, data/ (sample building, points, splat scene URLs)
 tests/          vitest unit tests; tests/e2e/ is the Playwright browser smoke test

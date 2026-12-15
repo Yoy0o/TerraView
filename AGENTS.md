@@ -71,12 +71,9 @@ src/            SDK 源码，打成 npm 包；不能依赖 demo/
 │  └─ terrain/  地形源描述、quantized-mesh 解码、terrainTiling（主线程与 Worker 共用的分块 / 插值规则）、terrainDownloads（Worker 里的共享下载、取消与限流）
 ├─ atmosphere/  大气散射 TSL 节点（含建筑与 3D Tiles 的空气透视 `aerialPerspectiveOutputNode`）、大气的 CPU 版（atmosphereModel：透射率、天空、SH，常数两边共用）、
 │               AtmosphereLighting（光照跟随大气：太阳颜色、天光探针）、星空
-├─ clouds/      云层（CloudLayer，远看的云壳）、体积云（VolumetricClouds：后期效果的渲染目标、帧状态、何时画什么；
-│               cloudNodes：天气图、云影图、追踪、时域重投影、合成各 pass 的 TSL 节点图；volumetricCloudMath 纯函数；
-│               cloudNoise 可平铺 3D 噪声 + Worker）
 ├─ lighting/    日照阴影：shadowFit（阴影图范围适配：包围盒足迹 ∩ 视锥足迹、纹素对齐、分档，纯函数）、
 │               SunShadows（viewer.shadows：自管的仅深度阴影图、共享接收节点 sunShadowFactor / unlitShadowOutputNode）、
-│               cloudShadows（体积云的云影接收节点，乘进 sunShadowFactor）
+│               sunOcclusion（太阳遮挡图的接收节点，乘进 sunShadowFactor；图由 viewer.shadows.occlusion 给，目前是天气包的云影）
 ├─ tiles3d/     3D Tiles 图层（含档位预算）；nodeMaterials（节点材质转换 + WebGPU 渐显 + 纹理过滤策略）；
 │               lodPolicy（远处放宽、缓存满时自适应降精度，纯函数）；tileFeatures（要素编号与属性、高亮叠加网格）
 ├─ splats/      高斯泼溅（3DGS）：splatData（数据布局、核心包围盒、预算、裁剪、显存估算，纯函数）、splatFormats（.ply / .splat / .spz 解码，Worker 可用）、
@@ -97,6 +94,10 @@ src/            SDK 源码，打成 npm 包；不能依赖 demo/
 ├─ effects/     子路径入口 `terra-viewer/effects`（单独打包，只经包名 `terra-viewer` 用公共 API）：EffectKit（effectKit(viewer)，扩展 + 后期效果 + 图层）、
 │               EffectLayer（图层基类：显隐、层级绑定、贴地采样）、Scans（扫描图层与后期 pass）、Walls、Lines（飞线、流光）、flowMaterials（围墙与屏幕空间线条的 TSL 材质）、
 │               Looks（全局泛光、LUT）、effectMath（纯函数：相位、扫描图案的 CPU 参照、大圆与路径加密、顶点布局、LUT 预设）
+├─ weather/     子路径入口 `terra-viewer/weather`（同 effects 的规矩）：WeatherKit（weatherKit(viewer)，扩展 + 后期效果 + 云壳网格 + 太阳遮挡图）、
+│               云层（CloudLayer，远看的云壳）、体积云（VolumetricClouds：后期效果的渲染目标、帧状态、何时画什么；
+│               cloudNodes：天气图、云影图、追踪、时域重投影、合成各 pass 的 TSL 节点图；volumetricCloudMath 纯函数；
+│               cloudMotion：云在屏幕上的漂移决定的帧率，纯函数；cloudNoise 可平铺 3D 噪声 + Worker）
 ├─ post/        后期管线（PostPipeline：场景 pass → linear 效果 → 色调映射 → display 效果；静止超采样的抖动样本与历史缓冲）、EffectMarks（描边 / 发光对象登记）、
 │               OutlineEffect（遮罩 + 边缘搜索，可描单个合批实例）、GlowEffect（遮罩 + BloomNode）、ViewerEffects（viewer.effects）、
 │               Supersampling（viewer.supersampling）、ColorGrading（viewer.colorGrading + 对比度 / 饱和度效果）、
@@ -144,18 +145,17 @@ docs/           文档站点的源（VitePress，发布到 GitHub Pages；docs/a
 | core | 无 |
 | atmosphere、region、post、markers、splats | core |
 | lighting | core、atmosphere |
-| clouds | core、atmosphere、lighting、post |
 | globe、tiles3d | core、atmosphere、lighting、region |
 | vector | core、globe |
 | indoor | core、atmosphere、lighting、post、markers |
 | local | core、region、post、globe、tiles3d |
 | viewer | 以上全部 |
-| effects（子路径入口） | 不依赖 `src/` 的任何目录，只经包名 `'terra-viewer'` import 主入口（库构建里 external，类型检查对照发布的声明 `tsconfig.effects.json`）；主入口和其他目录也不能 import 它 |
+| effects、weather（子路径入口） | 不依赖 `src/` 的任何目录，只经包名 `'terra-viewer'` import 主入口（库构建里 external，类型检查对照发布的声明 `tsconfig.effects.json`）；主入口和其他目录也不能 import 它 |
 
 - 文件之间不能有运行时的循环 import。只导入类型的（`import type`，或说明符全部带 `type`）构建时会被擦掉，方向不限；`node scripts/check-layers.mjs --types` 把它们也算上做审查，故意保留的类型循环列在 `ACCEPTED_TYPE_CYCLES`（目前一处：`IndoorManager` ↔ `LevelControl`，公共的 `LevelContext.indoor` 就是管理器本身）。
 - 下层要用上层的东西时，在下层声明它需要的窄接口，由上层把自己或一组引用传进来（`ViewerPicking` 的 `PickingHost`、`TileLoader` 的 `LoaderHost`、`NavigationControls` 的 `NavigationHost`），不要反向 import。
 - 新增目录或新增一条依赖方向是设计决定：改 `ALLOWED`，在提交说明里写理由。
-- 子路径入口（`SUBPATH_ENTRIES`，目前只有 `effects`）是建在公共 API 上的可选功能：需要的东西主入口没有导出，就补导出（同步 docs/api.md），不要伸进 `src/` 的目录。
+- 子路径入口（`SUBPATH_ENTRIES`：`effects`、`weather`）是建在公共 API 上的可选功能：需要的东西主入口没有导出，就补导出（同步 docs/api.md），不要伸进 `src/` 的目录。
 
 ## 3. 全局约定（必须遵守）
 
@@ -267,9 +267,9 @@ docs/           文档站点的源（VitePress，发布到 GitHub Pages；docs/a
 - **帧率与静止超采样**：画面安静 1 秒后先做静止超采样（默认 16 / 32 个亚像素抖动样本，P3.3），画完就**不再画帧**，只按 `idleFrameRate`（默认 10）更新状态；关掉超采样时按 `idleFrameRate` 重画。有变化立刻恢复实时画面（docs/api.md §1.8，规则在 `viewer/framePacing.ts`）。两种信号：**变化**（`requestRender()`，画面可能不同了，丢掉超采样）和**唤醒**（`GeoViewer.wake()`，输入或 DOM 上的工作，只要求全帧率更新，不丢画面）；新信号先想清楚是哪一种，输入本身只能是唤醒，否则鼠标一动静止画面就先变糙再变细。画面静止后漏接一个变化，改动要等下一次别的变化才出现（不再是"晚 100 ms"），所以新增会随时间自己变化的效果（动画、渐变、轮询）时，要让 viewer 知道它在动：返回"有变化"并在帧循环里 `requestRender()`（如 `labels.update`、`Globe.animating`、`Tiles3DLayer.animating`），或像云层那样给出最低帧率（大于 0 就永远不算静止）；能廉价读到的状态放进 `FrameLoop.pictureChanged()` 每帧比较。公共 API 上会改变画面的 setter 要通知 viewer：实体经 `BimEntity.onChange`（建筑根上，由 `IndoorManager` 转给 viewer，几何变化还会让拾取缓冲和贡献剔除失效），图层发 `change` 事件，云层用 `onChange`，或者在 `FrameLoop.checkPendingWork()` 里轮询（每个动画帧都查，降帧时也查）。分几帧做完的工作（每帧预算，如点位每帧建 200 个顶牌）报告 `busy`，做完前保持全帧率；不要为了降帧把每帧预算改成按时间算。"每 N 帧一次"的逻辑只有在它的输入能在静止时、且没有任何通知的情况下变化时才需要改成按时间（2026-11-14 评估，roadmap P2.1a）。
 - **光照跟随大气与空气透视**（M3.5）：开光照时，建筑和 3D Tiles 的平行光颜色、天光探针（`viewer.skyProbe`，内部）由大气的 CPU 版（`atmosphere/atmosphereModel.ts`）在视点处算出，和着色器用同一套常数（改大气常数只改那里）。建筑、设备、3D Tiles 的材质挂共享的 `aerialPerspectiveOutputNode()` 作为 `outputNode`（与地球瓦片相同的空气透视，逐像素，100 m 内跳过）；新增这类材质时照样挂上，不要用 `scene.fog` / `scene.fogNode`（会作用到注记、云、展台等所有材质）。见 docs/api.md §1.10。
 - **日照阴影与透明混合**（M3.9）：开光照时一张自管的平行光阴影图（`viewer.shadows`，`lighting/SunShadows`），每帧按"建筑包围盒 ∩ 视锥"适配，只把建筑树（`indoor.root`）画进去，只在范围或建筑内容变化时重画。接收方读共享的 `sunShadowFactor()`：光照材质经太阳光的 `shadow.shadowNode`（只削弱直射），地球瓦片乘在直射项上，无光照的 3D Tiles 和展台背景用 `unlitShadowOutputNode` / 直接乘。新建的建筑网格要 `castShadow` / `receiveShadow`（`Building` 的 `shadowed()`、`BatchMesh` 构造里已设）；透明材质不投影。不要用 three 的 `SunLight` / `CSMShadowNode`（float32 世界坐标乘阴影矩阵，ECEF 下差半米），也不要给太阳光开 three 自己的阴影图。直接改建筑网格后调用 `viewer.shadows.invalidate()`。透明顺序无关混合（`viewer.transparency`，WebGPU，默认只在 `ultra`）只处理建筑实体网格和设备批次（`postProcessing.oitTest`）。见 docs/api.md §1.11。
-- **体积云**：近地（300 km 以下）的积云层是 linear 阶段的后期效果（`clouds/VolumetricClouds`，节点图在 `clouds/cloudNodes`），设置在 `viewer.clouds.set({ volumetric })`。天气图（按档位 512² / 1024²，随风滑动、只在锚点 / 风 / 设置变化时重画）跟随云壳的 `densityNode`；追踪每帧只画历史四分之一的像素（2×2 交错），其余按云距离、相机运动和风重投影；合成按场景深度上采样。云影乘进 `sunShadowFactor()`（只削弱直射光），有云影时太阳光 `castShadow` 打开。体纹理没有 mip：噪声通道是单八度，着色器按像素足迹逐八度淡出，新增噪声查找照此处理。云壳的漂移被当作风（不触发重画天气图）。见 [volumetric-clouds.md](docs/agents/volumetric-clouds.md)。
+- **体积云**：近地（300 km 以下）的积云层是 linear 阶段的后期效果（`weather/VolumetricClouds`，节点图在 `weather/cloudNodes`），属于子路径 `terra-viewer/weather`，设置在 `weatherKit(viewer).clouds.set({ volumetric })`。天气图（按档位 512² / 1024²，随风滑动、只在锚点 / 风 / 设置变化时重画）跟随云壳的 `densityNode`；追踪每帧只画历史四分之一的像素（2×2 交错），其余按云距离、相机运动和风重投影；合成按场景深度上采样。云影经 `viewer.shadows.occlusion`（太阳遮挡图，`lighting/sunOcclusion`）乘进 `sunShadowFactor()`（只削弱直射光），有遮挡图时太阳光 `castShadow` 打开；云影图在 `ViewerExtension.beforeRender` 里画。体纹理没有 mip：噪声通道是单八度，着色器按像素足迹逐八度淡出，新增噪声查找照此处理。云壳的漂移被当作风（不触发重画天气图）。见 [volumetric-clouds.md](docs/agents/volumetric-clouds.md)。
 - **动态特效**（`terra-viewer/effects`，2026-12-09）：`effectKit(viewer)` 的扫描（后期 pass，按深度还原到扫描中心的东北天坐标系，矩阵 CPU float64）、围墙、飞线、流光（加法混合的网格，屏幕像素宽的线，`regionMaskNode` 裁剪，经 `surfaceHeight` 贴地）、全局泛光、LUT。动画相位在 CPU 上算（`cyclePhase`），帧率经 `ViewerExtension.frameRate` 声明（默认 30），不要每帧 `requestRender()`。新增特效照这个路子：图层继承 `EffectLayer`，纯规则写进 `effectMath.ts` 并补 `tests/effects.test.ts`，只用 `terra-viewer` 导出的东西。见 docs/api.md §1.16、使用手册 `docs/guide/animated-effects.md`。
-- **开场动画、云层、导航控制**：核心 API 是 `viewer.playIntro()`、`viewer.clouds`、`viewer.navigation`，演示界面（`ui/NavigationBar`、面板开关、URL 参数）只调用它们。脚本化的相机运动走 `controller.playAnimation`，程序缩放 / 环绕走 `zoomBy` / `orbitBy`，不要直接改相机位姿，否则手势打断不了。见 [intro-and-navigation.md](docs/agents/intro-and-navigation.md)。
+- **开场动画、云层、导航控制**：核心 API 是 `viewer.playIntro()`、`weatherKit(viewer).clouds`（子路径 `terra-viewer/weather`）、`viewer.navigation`，演示界面（`ui/NavigationBar`、面板开关、URL 参数）只调用它们。脚本化的相机运动走 `controller.playAnimation`，程序缩放 / 环绕走 `zoomBy` / `orbitBy`，不要直接改相机位姿，否则手势打断不了。见 [intro-and-navigation.md](docs/agents/intro-and-navigation.md)。
 
 ## 5. 常见任务
 
@@ -288,7 +288,7 @@ docs/           文档站点的源（VitePress，发布到 GitHub Pages；docs/a
 | 加载高斯泼溅 | `viewer.addSplats(...)`、面板"高斯泼溅（3DGS）"、`?splats=<url>`，或拖入 `.ply` / `.splat` / `.spz`；方向不对换 `upAxis`，大小不对调 `scale`（文件没有真实尺度）。改了 `src/splats/` 后跑 `tests/splats.test.ts` 和冒烟的"高斯泼溅"用例，并按 splats.md §10 的清单在真实 GPU 上看一遍。 |
 | 新增泼溅文件格式 | 在 `splats/splatFormats.ts` 加解码函数（输出 `SplatData`，不 import three）和 `detectSplatFormat` 的判断，`SplatFormat` 加名字；需要第三方解压库时先征得同意，并决定放主线程（经宿主的 three）还是打进 Worker。补 `tests/splats.test.ts`（用代码生成最小文件），同步 splats.md §3.1。 |
 | 把图层绑到层级 | 泼溅：`viewer.addSplats({ …, level: { entity, position?, show?, entityOpacity? } })` 或 `layer.setLevel(...)`；3D Tiles：`addTileset({ …, level })`；数据里：建筑文档元素的 `splats`；宿主自己的对象：`viewer.indoor.bindings.bind(obj, options, { onChange })`。改规则改 `indoor/levelBinding.ts` 并补 `tests/levelBinding.test.ts`；改了文档字段按"新增 BIM 字段"那一行同步手册。 |
-| 新增动态特效 | 在 `src/effects/` 加图层（继承 `EffectLayer`，用 `readPoint` / `sampleGround` 处理位置与贴地，`set` 合并选项并 `notify()`），在 `EffectKit` 加 `add*`，从 `src/effects/index.ts` 导出；需要主入口新的能力时先在 `src/index.ts` 导出（同步 docs/api.md §3）。同步 docs/api.md §1.16 / §3.10、手册 `animated-effects.md`、示例 `examples/animated-effects`，跑 `npm run build`（`check-dts` 比对两个入口）和 `check:package`（体积预算）。 |
+| 新增动态特效 | 在 `src/effects/` 加图层（继承 `EffectLayer`，用 `readPoint` / `sampleGround` 处理位置与贴地，`set` 合并选项并 `notify()`），在 `EffectKit` 加 `add*`，从 `src/effects/index.ts` 导出；需要主入口新的能力时先在 `src/index.ts` 导出（同步 docs/api.md §3）。同步 docs/api.md §1.16 / §3.10、手册 `animated-effects.md`、示例 `examples/animated-effects`，跑 `npm run build`（`check-dts` 比对各个入口）和 `check:package`（体积预算）。 |
 | 加载点位数据 | `viewer.addPoints(...)`、面板"点位标注"、`?points=<url>`，或拖入 `*.points.json`；规则写法见 markers.md §4。大批量（上万）或高频刷新的数值不要用 DOM 顶牌，走路线图 M3.6 / M4.6。 |
 | 调加载性能 | 先看状态栏和 `viewer.globe.stats`，再按 [tile-loading.md](docs/agents/tile-loading.md) 的调参表调整；不要改坏桶的优先顺序。 |
 

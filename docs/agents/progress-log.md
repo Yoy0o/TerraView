@@ -96,6 +96,7 @@ Hub 有记录的 7 个任务合计 640 分钟（约 10.7 小时），均 0–1 �
 | 11-25 | 使用手册（`docs/guide/`）、16 个可运行示例（`examples/`）、VitePress 文档站点与 GitHub Pages 工作流（手册 + 示例 + 演示应用），示例的浏览器冒烟 | 首发后插入项（D5） | 见 Git 记录 | [roadmap.md](roadmap.md) §0.2"首发后插入项"、AGENTS.md §5 |
 | 11-26 | 社区文件与中英双语对外文档：README / 贡献指南中英两版，站点英文入口 `/en/`，行为准则、安全策略、issue / PR 模板；赞助配置（`FUNDING.yml`、`funding` 字段、赞助页与收款码） | D5 余项 | 见 Git 记录 | CONTRIBUTING.md「文档同步」 |
 | 12-09 | 动态特效第一批：子路径入口 `terra-viewer/effects`（扫描四种、围墙、飞线、流光、全局泛光、LUT 风格滤镜），扩展接口 `viewer.addExtension` / `ViewerExtension`、`PostEffect.frameRate`（按需要的帧率刷新而不是全帧率），导出 `regionMaskNode`；构建多入口、分层与声明检查、体积预算、打包宿主与冒烟 | 插入项（特效第一批） | 见 Git 记录 | [api.md](../api.md) §1.16、手册 `guide/animated-effects.md` |
+| 12-15 | 天气子路径 W0：云壳与体积云迁进 `terra-viewer/weather`（`weatherKit(viewer).clouds`，破坏性），主入口新增太阳遮挡图槽位 `viewer.shadows.occlusion`、`viewer.environmentState`、`ViewerExtension.beforeRender` 和体积云要用的大气导出；主入口 914 → 849 KB（gzip 270 → 259）。着色器逐字节相同 | M4.10 W0 | 见 Git 记录 | [volumetric-clouds.md](volumetric-clouds.md)、[api.md](../api.md) §1.13、§3.11 |
 
 ## 3. Hub 任务与 roadmap 的对应
 
@@ -211,7 +212,7 @@ P1 期间新增的公共 API 直接按 S7 的规则写，避免返工。
 | E6 | M4.6 | 高频数值标签（字形图集） | E4 | 中 |
 | E7 | M4.7 | 空间分析：天际线、投影贴花、剖切盒 | B2 | 中 |
 | E8 | M4.8 | 全景、~~高斯泼溅~~（第一期 ✅ 2026-11-22，后续分期见 [splats.md](splats.md) §11）、粒子、夜景假室内 | 视项 | 每项小到中 |
-| E9 | M4.10 | 天气（2026-12-15 从 E8 单列）：雨雪降水、高度雾与能见度、湿润 / 积雪表面、闪电、天气预设与过渡。同日规划成像动态特效那样的子路径模块 `terra-viewer/weather`（`weatherKit(viewer)`），现有的云壳和体积云也迁进去（W0，破坏性，待决定，见 §5）；主入口只留与天气无关的环境接口（参与介质、天空覆盖、太阳遮挡图槽位、表面层）。调研、模块划分和分期见 [roadmap.md](roadmap.md) §3 M4.10 | 后期管线（已有）、体积云（已有）、扩展接口（已有） | W0 小到中，第一期中，全部大 |
+| E9 | M4.10 | 天气（2026-12-15 从 E8 单列）：雨雪降水、高度雾与能见度、湿润 / 积雪表面、闪电、天气预设与过渡。同日规划成像动态特效那样的子路径模块 `terra-viewer/weather`（`weatherKit(viewer)`），现有的云壳和体积云也迁进去（W0，破坏性，2026-12-15 维护者接受，同日完成）；主入口只留与天气无关的环境接口（参与介质、天空覆盖、太阳遮挡图槽位、表面层）。调研、模块划分和分期见 [roadmap.md](roadmap.md) §3 M4.10 | 后期管线（已有）、体积云（已有）、扩展接口（已有） | W0 小到中，第一期中，全部大 |
 
 ### F. 工程与更远的方向
 
@@ -274,7 +275,7 @@ P1 期间新增的公共 API 直接按 S7 的规则写，避免返工。
 | ~~是否改 monorepo~~ | 2026-11-24 评估后决定：暂不改，先在单包内重构（G 组），触发条件见 roadmap §10.4 | — |
 | ~~G 组（单包内重构）何时开工~~ | 2026-11-24 已完成（§4 G） | — |
 | Carto 预设的处理（H1 / ISSUE-2） | 公共 API 的行为变更 | 待定：① 删掉（破坏性）；② 改为要 key；③ 只在名称里注明 |
-| 天气模块是否连云一起迁出主入口（E9 / M4.10 W0） | 公共 API 的破坏性变更：`viewer.clouds`、`GeoViewerOptions.clouds`、主入口的 `CloudLayer` 等移到 `terra-viewer/weather` | 建议接受：天气预设要同时改云、雾、风，云留在主入口就要两边各存一份风和云量；云在主入口约 33 KB（gzip 12 KB），迁出后主入口才放得下一期的环境接口。不接受时云留在主入口，天气模块经 `viewer.clouds.set` 驱动 |
+| ~~天气模块是否连云一起迁出主入口（E9 / M4.10 W0）~~ | 公共 API 的破坏性变更：`viewer.clouds`、`GeoViewerOptions.clouds`、主入口的 `CloudLayer` 等移到 `terra-viewer/weather` | ✅ 2026-12-15 接受，W0 同日完成（升级须知见 CHANGELOG「未发布」） |
 | 下一个版本的时间（0.2.0 之后的 19 个提交） | 发布、推标签要明确同意 | 先修 H1、H2，再发版 |
 | 源仓库 three-geo-global 的收尾方式（A9） | 涉及源仓库分支、Hub 任务 | 合并 `T261109-ppn` 分支后在 README 顶部注明"已迁移到 TerraView"，仓库归档 |
 
@@ -294,6 +295,7 @@ P1 期间新增的公共 API 直接按 S7 的规则写，避免返工。
 | 日期 | 变更 |
 | --- | --- |
 | 2026-12-15 | 进度核对：§1 补未发布改动和已知问题两行；§4 新增 H 组（ISSUE-2 / 3 / 4）、E9 天气（从 E8 单列，方案见 roadmap §3 M4.10）、B15 注明调研未入库；§5 补两项待决定。roadmap §0.1 同步（M3.7 一行改写、补发布 / 已知问题 / B15 三行） |
+| 2026-12-15 | W0 完成：云迁进 `terra-viewer/weather`（§2.3、§4 E9、§5 决定已接受） |
 | 2026-12-15 | 天气规划成子路径模块 `terra-viewer/weather`（roadmap §3 M4.10"模块划分"）：照动态特效的方式接入（`weatherKit(viewer)`、`ViewerExtension`、后期效果、只经公共 API），云壳与体积云迁入（新增 W0 期，破坏性，§5 待决定），主入口只留通用的环境接口；取代原来"雾、表面、降水都进主入口并调预算"的建议 |
 | 2026-12-09 | B14 动态特效第一批（`terra-viewer/effects`、扩展接口、效果帧率）；§2.3 时间线、§4 B 组 |
 | 2026-11-27 | C5 持久缓存：`GlobeOptions.persistentCache`（默认关闭，宿主开启）、`globe.persistentCache` / `setPersistentCache`，IndexedDB；演示应用 `?tileCache=1` 和面板"瓦片缓存" |

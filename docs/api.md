@@ -18,9 +18,9 @@ const viewer = await GeoViewer.create({
 
 | 事项 | 说明 |
 | --- | --- |
-| 包入口 | `terra-viewer`（ES 模块，`dist/terraview.js`，类型在 `dist/types/`）；`terra-viewer/style.css`；子路径 `terra-viewer/effects`（动态特效，§1.16，不用不占体积） |
+| 包入口 | `terra-viewer`（ES 模块，`dist/terraview.js`，类型在 `dist/types/`）；`terra-viewer/style.css`；子路径 `terra-viewer/effects`（动态特效，§1.16）、`terra-viewer/weather`（天气：云，§1.13），不用不占体积 |
 | peer 依赖 | `three` 0.187.x、`3d-tiles-renderer` 0.5.x，由宿主安装，不打进包。TypeScript 宿主另装 `@types/three@0.187.0` |
-| TypeScript 解析 | 宿主的 `moduleResolution` 用 `bundler`（Vite、webpack 等打包工具的工程）或 `node16` / `nodenext`，两个入口和 three 的类型都完整。`node10`（旧的 `node`）不读 `exports`：子路径 `terra-viewer/effects` 的类型经 `package.json` 的 `typesVersions` 也能找到，但 `three/webgpu` 等 three 自己的子路径在这种解析下找不到类型（three 的类型包只经 `exports` 提供），不推荐 |
+| TypeScript 解析 | 宿主的 `moduleResolution` 用 `bundler`（Vite、webpack 等打包工具的工程）或 `node16` / `nodenext`，两个入口和 three 的类型都完整。`node10`（旧的 `node`）不读 `exports`：子路径 `terra-viewer/effects`、`terra-viewer/weather` 的类型经 `package.json` 的 `typesVersions` 也能找到，但 `three/webgpu` 等 three 自己的子路径在这种解析下找不到类型（three 的类型包只经 `exports` 提供），不推荐 |
 | 浏览器 | WebGPU（Chrome / Edge 113+），没有时自动回退 WebGL 2；`forceWebGL: true` 强制 WebGL 2 |
 | 打包工具 | Worker 是 `dist/assets/*.worker-*.js`，用 `new URL(..., import.meta.url)` 引用。Vite 8（开发与构建）已实测；webpack 5（style-loader / css-loader）已实测：构建、运行，以及 Draco、KTX2、meshopt 模型的实际解码（不用设解码器路径） |
 | 释放 | `viewer.dispose()`：停止渲染循环，释放 GPU 资源、Worker、监听，移除 canvas，恢复容器 |
@@ -142,10 +142,10 @@ viewer.events.on('idle', () => {
 | --- | --- |
 | `GeoViewerOptions.idleFrameRate`、`viewer.idleFrameRate` | 安静时每秒更新几次，默认 10（关掉超采样时也就是每秒画几帧）。0 表示不降帧、每帧都画，**也不做静止超采样**（画面永远不算静止）；其他值限在 10–60（低于 10 时省电不稳定，按时间推进的运动也会变慢） |
 | `GeoViewerOptions.supersampling`、`viewer.supersampling` | `true` / `false` 或 `{ enabled, samples }`。`enabled` 默认 true；`samples` 是一幅静止画面平均的帧数，4–64，默认有 MSAA 时 16、没有时 32（`low` 档或 `antialias: false`）。只读：`sampleCount`（屏幕上的画面已平均了几帧）、`converged`（已画完、不再重画）。改 `samples` 时屏幕上的画面接着补帧或直接保持；关掉时释放历史缓冲。类型 `Supersampling`、`SupersamplingOptions` |
-| 什么算"有变化" | 相机运动（手势、飞行、动画、惯性、环绕，包括从代码发起的）；加载未完成（`loadState.idle` 为 false）；地球影像淡入、地形渐变、3D Tiles 细节层级淡入淡出、注记淡入淡出；层级切换、选中、悬停；图层增删；尺寸变化；场景开关（`lighting` 等）、`viewer.date` 改变、调色；`timeMultiplier` 不为 0、云层漂移、闪烁的描边（这几样一直在动，画面永远不静止）。从代码做的改动也算，在下一个动画帧（约 16 ms）就恢复：实体的 `setStyle` / `visible` / `levelOpacity` / `refreshTransform()`、建筑模型加载完成或卸载、`indoor.showLabels` / `expandFloors`、`clouds.set()`、3D Tiles 图层的 `visible` / `heightOffset`、GeoJSON 图层的 `visible` / `setStyle` / `setLabelStyle`、叠加图层（`viewer.overlays`）的增删和属性、点位图层的 `visible` / `setStyle` / `setCluster`、`viewer.effects` 与 `entity.effects`。另外每次更新都直接比较相机矩阵、画布尺寸、地球瓦片、色调映射和瓦片调试开关，绕过控制器改了相机也能发现 |
+| 什么算"有变化" | 相机运动（手势、飞行、动画、惯性、环绕，包括从代码发起的）；加载未完成（`loadState.idle` 为 false）；地球影像淡入、地形渐变、3D Tiles 细节层级淡入淡出、注记淡入淡出；层级切换、选中、悬停；图层增删；尺寸变化；场景开关（`lighting` 等）、`viewer.date` 改变、调色；`timeMultiplier` 不为 0、云层漂移、闪烁的描边（这几样一直在动，画面永远不静止）。从代码做的改动也算，在下一个动画帧（约 16 ms）就恢复：实体的 `setStyle` / `visible` / `levelOpacity` / `refreshTransform()`、建筑模型加载完成或卸载、`indoor.showLabels` / `expandFloors`、天气包的 `clouds.set()`、3D Tiles 图层的 `visible` / `heightOffset`、GeoJSON 图层的 `visible` / `setStyle` / `setLabelStyle`、叠加图层（`viewer.overlays`）的增删和属性、点位图层的 `visible` / `setStyle` / `setCluster`、`viewer.effects` 与 `entity.effects`。另外每次更新都直接比较相机矩阵、画布尺寸、地球瓦片、色调映射和瓦片调试开关，绕过控制器改了相机也能发现 |
 | 输入本身不算变化 | 容器上的指针、滚轮、键盘只让 viewer 按全帧率更新 1 秒（及时响应），不丢掉已超采样的画面：鼠标在静止画面上移动、点在空白处都不会让画面先变糙再变细。输入引起的变化（相机动了、悬停换了对象、选中）照常算变化 |
 | 分几帧做完的工作 | 点位顶牌每帧最多建 200 个、顶牌放置：做完之前保持全帧率更新（它们是 DOM，不影响画面是否静止） |
-| 云层 | 可见且在漂移时画面一直在变，不做超采样；按它在屏幕上的漂移速度决定帧率（每帧移动不超过约 1.5 px）：整球视角仍是 10 帧，离地 1500 km 左右约 30 帧，更低时每帧都画。体积云（§1.13）同理按风速和最近的云的距离：6 m/s 时云底下 1 km 约 4 帧/秒、云层里约 14 帧/秒；`windSpeed: 0` 时云不动，画面可以静止 |
+| 云层（`terra-viewer/weather`） | 天气包作为扩展声明 `frameRate`：可见且在漂移时画面一直在变，不做超采样；按它在屏幕上的漂移速度决定帧率（每帧移动不超过约 1.5 px）：整球视角仍是 10 帧，离地 1500 km 左右约 30 帧，更低时每帧都画。体积云（§1.13）同理按风速和最近的云的距离：6 m/s 时云底下 1 km 约 4 帧/秒、云层里约 14 帧/秒；`windSpeed: 0` 时云不动，画面可以静止 |
 | `viewer.requestRender()` | 立刻按实时画面重画，并保持全帧率至少 1 秒，之后重新超采样。经 SDK API 做的改动 viewer 都能发现（见上）；**绕过 SDK 直接改 three 对象时必须调用**，例如往 `viewer.scene` 加了对象、改了其中对象的位置或材质、直接改了 `renderer` 的设置：画面已静止时，不调用的话改动要等下一次别的变化才出现（关掉超采样时最多晚 100 ms） |
 | 自己做动画的宿主 | 在 `viewer.scene` 里有自己逐帧变化的对象（风扇转动、自定义着色器动画）时，在自己的动画循环里每帧调用 `requestRender()`，或设 `idleFrameRate: 0`；不需要全帧率的动画注册扩展（`viewer.addExtension({ update, frameRate })`，§1.16）声明自己的帧率，安静时按它刷新 |
 | 动态特效 | `terra-viewer/effects` 有在动的图层时按 `fx.frameRate`（默认 30）刷新，画面不静止；`fx.paused = true` 后照常静止（§1.16） |
@@ -270,17 +270,31 @@ await viewer.localScene.exit(); // 默认飞回进入前的视点
 
 局部场景中：拾取（含拾取缓冲）、`surfaceHeight`、防入地在区域外分别落空、返回侧壁底面高度；锚点在区域外的顶牌、注记、建筑隐藏；双击区域外回到总览（`interaction` 上 `tag: 'local-scene'`），`navigation.home()` 回到总览；云层隐藏。相机的活动范围是通用的 `controller.bounds`（`CameraBounds`，高级），不开局部场景也能用。
 
-### 1.13 体积云
+### 1.13 云与体积云
 
-`viewer.clouds` 远看是覆盖全球的云壳，相机降到约 300 km 以下时过渡到体积云：立体的积云层，可以从地面仰望、飞进云里、从云上俯瞰，云被山体和建筑挡住；开光照时在地面、建筑、3D Tiles 上投下云影。两者共用 `visible` 和 `coverage`，体积云的天气跟随云壳的密度（从太空看到的云团处，底下是成片的积云）。规范见 [volumetric-clouds.md](agents/volumetric-clouds.md)。
+云在子路径入口 `terra-viewer/weather`（`dist/weather.js`，约 71 KB / gzip 23 KB，带一个生成噪声的 Worker；类型在 `dist/types/weather/`）。不 import 它的宿主不增加体积，也没有云。它和特效包一样只经 `terra-viewer` 的公共 API 接进 viewer（扩展、后期效果、场景里的网格、太阳遮挡图，见 §1.16 的扩展接口）。0.3.0 之前云在主入口（`viewer.clouds`、`GeoViewerOptions.clouds`），升级见 CHANGELOG。以后的雾、阴天、降水也放在这个子路径里（路线图 M4.10）。
 
 ```ts
-viewer.clouds.set({ visible: true, coverage: 0.55 });
-viewer.clouds.set({ volumetric: { bottom: 1200, thickness: 3000, windSpeed: 10, windHeading: 90 } });
-viewer.clouds.set({ volumetric: false }); // 只要云壳
+import { weatherKit } from 'terra-viewer/weather';
+
+const weather = weatherKit(viewer); // 每个 viewer 一个（WeakMap），重复调用返回同一个；viewer.dispose() 时一起释放
+weather.clouds.set({ visible: true, coverage: 0.55 });
 ```
 
-`CloudOptions.volumetric`（`true` / `false` 是 `{ enabled }` 的简写，或 `VolumetricCloudOptions`；默认值 `VOLUMETRIC_CLOUD_DEFAULTS`，`clouds.getOptions().volumetric` 读当前值）：
+| 成员（`WeatherKit`） | 说明 |
+| --- | --- |
+| `clouds`（`CloudLayer`） | 云壳与体积云：`set(CloudOptions)`、`getOptions()`、`visible`（默认 false）。`CloudOptions`：`visible`、`coverage`（0–1，默认 0.5）、`opacity`（默认 0.9）、`speed`（向东漂移，经度°/秒，默认 0.5）、`height`（云壳高度，米，默认 10,000）、`fadeHeights`（默认 [60 km, 500 km]）、`textureUrl`（等距圆柱云图，null 为程序噪声）、`volumetric`（见下表） |
+| `frameRate` | 画面安静时云需要的帧率（云壳漂移、体积云的风，每帧最多移动 1.5 像素），只读 |
+| `dispose()` | 从 viewer 移除云并释放；`viewer.dispose()` 时自动调用 |
+
+远看是覆盖全球的云壳，相机降到约 300 km 以下时过渡到体积云：立体的积云层，可以从地面仰望、飞进云里、从云上俯瞰，云被山体和建筑挡住；开光照时在地面、建筑、3D Tiles 上投下云影。两者共用 `visible` 和 `coverage`，体积云的天气跟随云壳的密度（从太空看到的云团处，底下是成片的积云）。规范见 [volumetric-clouds.md](agents/volumetric-clouds.md)。
+
+```ts
+weather.clouds.set({ volumetric: { bottom: 1200, thickness: 3000, windSpeed: 10, windHeading: 90 } });
+weather.clouds.set({ volumetric: false }); // 只要云壳
+```
+
+`CloudOptions.volumetric`（`true` / `false` 是 `{ enabled }` 的简写，或 `VolumetricCloudOptions`；默认值 `VOLUMETRIC_CLOUD_DEFAULTS`，`weather.clouds.getOptions().volumetric` 读当前值）：
 
 | 项 | 默认 | 说明 |
 | --- | --- | --- |
@@ -290,7 +304,7 @@ viewer.clouds.set({ volumetric: false }); // 只要云壳
 | `windSpeed` | 6 | 风速，米/秒（0–60）；0 时云静止，画面可以静止并做超采样 |
 | `windHeading` | 60 | 云移动的方向，度，自北顺时针 |
 | `density` | 1 | 光学密度倍数（0.1–4） |
-| `shadows` | true | 开光照时投下云影（只削弱直射阳光，与日照阴影同一个接收节点）；开启时太阳光的 `castShadow` 打开，带光照的材质重编一次 |
+| `shadows` | true | 开光照时投下云影（只削弱直射阳光，与日照阴影同一个接收节点）：天气包把它设为 viewer 的太阳遮挡图（`viewer.shadows.occlusion`），太阳光的 `castShadow` 随之打开，带光照的材质重编一次 |
 | `fadeHeights` | [100 km, 300 km] | 相机高度 [以下全显, 以上隐藏]；云壳在 60–500 km 之间淡入 |
 | `maxDistance` | 80,000 | 视线进入云层后最多走多远，米（10–200 km），远处逐渐变薄 |
 
@@ -443,12 +457,15 @@ fx.lut.set({ table: 'tech' });
 | 泛光与滤镜 | 泛光是 `linear` 阶段（`order` 90）的 three `BloomNode`，对超过 `threshold` 的线性亮度起作用（不同于 `viewer.effects` 的选择性发光）；风格滤镜是 `display` 阶段（`order` 10，调色之后、描边之前）的 `Lut3DNode`。关闭时都不运行；泛光的显存（半分辨率的亮部图和 5 级模糊）计入 `viewer.memory.framebuffers` |
 | 代价 | 扫描：每像素一次深度采样，加上每个扫描几十条指令；墙和线：每个图层一次绘制 |
 
-**扩展接口**（高级，特效包就是用它们接进 viewer 的）：
+**扩展接口**（高级，特效包和天气包就是用它们接进 viewer 的）：
 
 | 项 | 说明 |
 | --- | --- |
-| `viewer.addExtension(ext)` / `removeExtension(ext)`、`ViewerExtension` | `update?(dt)`：每次帧更新（交互、拾取更新之后、画之前）调用，`dt` 秒（最多 0.25），返回 `true` 等于 `requestRender()`；`frameRate?`：在动时需要的帧率，每个动画帧读取，大于 0 时画面不静止、安静时至少按它刷新（最多 60）；`dispose?()`：`viewer.dispose()` 时按注册的逆序调用（`removeExtension` 不调用） |
+| `viewer.addExtension(ext)` / `removeExtension(ext)`、`ViewerExtension` | `update?(dt)`：每次帧更新（交互、拾取更新之后、画之前）调用，`dt` 秒（最多 0.25），返回 `true` 等于 `requestRender()`；`frameRate?`：在动时需要的帧率，每个动画帧读取，大于 0 时画面不静止、安静时至少按它刷新（最多 60）；`beforeRender?()`：每个要画的帧（实时帧和超采样样本，不含停住的静止帧）在日照阴影图之后、场景 pass 之前调用，用来画场景要读的自有贴图（天气包的天气图、云影图），帧外渲染（截图、层级截帧）不调用；`dispose?()`：`viewer.dispose()` 时按注册的逆序调用（`removeExtension` 不调用） |
 | `PostEffect.frameRate` | 后期效果启用且自己在动时需要的帧率，优先于 `animating`（`animating` 要求全帧率） |
+| `viewer.environmentState`、`EnvironmentState` | 这一帧的环境，viewer 在扩展的 `update` 之前算好：`cameraHeight`（米，椭球高）、`lighting`、`sunDirection`（真实太阳的单位向量，ECEF，关光照时也有）、`sunColor` 与 `skyLight`（视点处的太阳光颜色和天光 9 个球谐系数，线性 RGB，只在开光照时有，否则 null）、`localScene`（局部场景已进入）、`studioBackdrop`（建筑站在展台背景上）。只读，对象复用 |
+| `viewer.shadows.occlusion`、`SunOcclusionMap` | 太阳遮挡图：一层在地面以上的东西（云）挡掉多少直射阳光。`texture`（红通道是透过率，1 为全透）、`worldToMap`（世界 → (u, v, 椭球高 m)，CPU float64）、`strength`（0–1，这一帧 0 表示没有）、`bottom` / `top`（层的上下界，米）。设了就打开太阳光的 `castShadow`（带光照的材质重编一次），viewer 每次渲染前读它的字段绑定（所以拥有者可以原地改字段、在 `beforeRender` 里画贴图）；只在开光照时起作用，与日照阴影同一个接收节点 |
+| `atmosphereUniforms`、`aerialScatteringAlong(dir, distance)`、`ScatteringResult`、`shIrradiance(sh, x, y, z)` | 大气：共享的大气 uniform（每个 viewer 渲染前重写，只读）、沿视线的空气透视散射（TSL，体积云用它给云加大气）、球谐系数在某个法向上的辐照度（CPU） |
 | `regionMaskNode()` | 局部场景的共享裁剪遮罩，设为 `material.maskNode` 后宿主自己的材质也按区域裁剪（读 `positionLocal`，即 `positionNode` 改动之前的位置）；没开局部场景时恒为真 |
 
 ## 2. 约定
@@ -572,7 +589,7 @@ const f = viewer.pickTileFeature(clientX, clientY); // 不在监听里时
 
 | 导出 | 级别 |
 | --- | --- |
-| `CloudLayer`（`viewer.clouds`）、`CloudOptions`、`CLOUD_DEFAULTS`、`ResolvedCloudOptions`；体积云的 `VolumetricCloudOptions`、`VOLUMETRIC_CLOUD_DEFAULTS` | 稳定 |
+| `atmosphereUniforms`、`aerialScatteringAlong`、`ScatteringResult`、`shIrradiance`（§1.16 扩展接口；云移到了 `terra-viewer/weather`，§3.11） | 高级 |
 | `Ellipsoid`、`cartographic`、`WGS84_A` / `WGS84_B`、`geodeticToEcef`、`geodeticNormal`、`sunDirectionECEF` | 稳定 |
 | `EventEmitter`；`DEG2RAD`、`RAD2DEG`、`clamp`、`formatDegrees`、`formatDistance` | 稳定 |
 | `GpuTier`、`GpuProfile`（含 `shadows`、`orderIndependentTransparency`、`clouds`）、`TilesQuality`、`IndoorQuality`、`CloudQuality`（`viewer.gpu`、`GeoViewerOptions.gpuTier` 的类型） | 稳定 |
@@ -583,7 +600,7 @@ const f = viewer.pickTileFeature(clientX, clientY); // 不在监听里时
 
 2026-11-13 从入口移除（CHANGELOG）：`FrameCrossfade`（2026-11-18 起由 `LevelTransition` 取代，类型经 `viewer.levelTransition` 可见）、`decodeImage`、`isQuantizedMesh`、`WebMercatorTilingScheme` / `MERCATOR_MAX_LATITUDE` / `GeoRect`、`greenwichMeanSiderealTime`、`geoidUndulation`（EGM96 网格只在瓦片 Worker 里用，不再进主入口）、聚合树（`buildClusterTree` / `clusterLeaves` / `ClusterSelector` / `ClusterTree*` / `ClusterView`）、`createClusterCard` / `setClusterCount`。
 
-公开对象上的内部成员（不在类型声明里）：`viewer` 的 `stars`、`sunLight`、`skyLight`、`skyProbe`、`labels`、`vectors`、`markerOcclusion`、`backdrop`、`pickReferenceSurface`；`viewer.globe` 的 `group`、`scheme`、`surfaceSignature`、`setOverlaySource`、`update`、`releaseHidden`、`sampleHeight`、`raycast`、`dispose`；`viewer.indoor.culling` 的 `update`、`forget`；`viewer.indoor.ambientOcclusion` 的 `update`、`pending`、`forget`、`dispose`；`viewer.shadows` 的 `update`、`bind`、`render`；`viewer.postProcessing` 的 `oitEnabled`、`oitSupported`、`oitTest`；`viewer.clouds` 的 `onChange`、`densityNode`、`densityVersion`、`volumetricOptions`、`weatherState`；`Building` 的 `updateModels`、`unloadableModels`、`unloadFloorModel`、`floorContentChanged`、`shadowBounds`，`BimEntity` 的 `releaseMeshes`、`highlight`、`resolvedEffects`、`collectDrawables`、`onEffects`；`viewer.indoor.markedEntities`；`Tiles3DLayer` 的 `highlighted`、`setHighlight`（用 `viewer.highlightTileFeature`）；`Marker` 的放置与测量方法。
+公开对象上的内部成员（不在类型声明里）：`viewer` 的 `stars`、`sunLight`、`skyLight`、`skyProbe`、`labels`、`vectors`、`markerOcclusion`、`backdrop`、`pickReferenceSurface`；`viewer.globe` 的 `group`、`scheme`、`surfaceSignature`、`setOverlaySource`、`update`、`releaseHidden`、`sampleHeight`、`raycast`、`dispose`；`viewer.indoor.culling` 的 `update`、`forget`；`viewer.indoor.ambientOcclusion` 的 `update`、`pending`、`forget`、`dispose`；`viewer.shadows` 的 `update`、`bind`、`render`；`viewer.postProcessing` 的 `oitEnabled`、`oitSupported`、`oitTest`；`weatherKit(viewer).clouds` 的 `onChange`、`densityNode`、`densityVersion`、`volumetricOptions`、`weatherState`；`Building` 的 `updateModels`、`unloadableModels`、`unloadFloorModel`、`floorContentChanged`、`shadowBounds`，`BimEntity` 的 `releaseMeshes`、`highlight`、`resolvedEffects`、`collectDrawables`、`onEffects`；`viewer.indoor.markedEntities`；`Tiles3DLayer` 的 `highlighted`、`setHighlight`（用 `viewer.highlightTileFeature`）；`Marker` 的放置与测量方法。
 
 ### 3.10 子路径 `terra-viewer/effects`
 
@@ -595,6 +612,13 @@ const f = viewer.pickTileFeature(clientX, clientY); // 不在监听里时
 | `FlyLineLayer`、`FlyLinesOptions`、`FlyLine`、`FlowLineLayer`、`FlowLinesOptions`、`FlowLine` | 飞线、流光 | 稳定 |
 | `SceneBloom`、`BloomSettings`、`ColorLut`、`LutSettings`、`LutPreset`、`LUT_PRESETS`、`LUT_SIZE`、`lutPresetData` | 全局泛光、风格滤镜与预设表 | 稳定 |
 | `EffectLayer`、`EffectLayerOptions`、`EffectLayerEvents`、`EffectLayerKind`、`AnyEffectLayer`、`GeoPoint` | 图层基类与共用类型 | 稳定 |
+
+### 3.11 子路径 `terra-viewer/weather`
+
+| 导出 | 用途 | 级别 |
+| --- | --- | --- |
+| `weatherKit`、`WeatherKit` | 取得（第一次时创建）viewer 的天气包；目前是云（§1.13） | 稳定 |
+| `CloudLayer`（`weatherKit(viewer).clouds`）、`CloudOptions`、`CLOUD_DEFAULTS`、`ResolvedCloudOptions`；体积云的 `VolumetricCloudOptions`、`VOLUMETRIC_CLOUD_DEFAULTS` | 云壳与体积云（0.3.0 之前在主入口） | 稳定 |
 
 ## 4. 多个 viewer
 
@@ -614,8 +638,8 @@ const f = viewer.pickTileFeature(clientX, clientY); // 不在监听里时
 | 空气透视的 `outputNode` | `atmosphere/AtmosphereNodes`（`aerialPerspectiveOutputNode`） | 只读节点图，读的是上面的大气 uniform（渲染前按 viewer 重写） |
 | 楼层 AO 的 `colorNode` | `indoor/FloorOcclusion` | 只读节点图；贴图、范围、强度是材质属性，楼层坐标是逐对象 uniform（取自网格的 `userData`），都不跨 viewer |
 | 日照阴影的接收节点（`sunShadowFactor`、无光照材质的 `unlitShadowOutputNode`）和它的 uniform：阴影图纹理、阴影矩阵、太阳方向、强度、纹素、柔化 | `lighting/SunShadows` | 每个 viewer 渲染前用 `shadows.bind()` 重写全部值（在 `updateEnvironment` 里，帧外渲染也先调用）；阴影图是各 viewer 自己的渲染目标，没有阴影时绑定自己的 1×1 空图。逐对象的阴影坐标矩阵在绘制时用当前值现算 |
-| 云影的接收节点（`cloudShadowFactor`，乘在 `sunShadowFactor` 里）和它的 uniform：云影图纹理、世界到云影图的矩阵、强度、云层高度 | `lighting/cloudShadows` | 每个 viewer 渲染前绑定自己的（帧内在场景 pass 之前，帧外渲染也先绑定）；没有体积云或没开光照的 viewer 把强度置 0，接收方什么都不取样。逐对象矩阵在绘制时用当前值现算 |
-| 体积云的噪声体（64³ RGBA8 数据）和生成它的 Worker | `clouds/VolumetricClouds` | 只读数据，整页生成一次；每个 viewer 各自建纹理上传。Worker 生成完立即关闭；还在生成时最后一个使用者销毁，Worker 随之关闭 |
+| 太阳遮挡图的接收节点（`sunOcclusionFactor`，乘在 `sunShadowFactor` 里，云影用它）和它的 uniform：遮挡图纹理、世界到遮挡图的矩阵、强度、层的高度 | `lighting/sunOcclusion` | 每个 viewer 渲染前在 `shadows.bind()` 里绑定自己的 `shadows.occlusion`（帧内、帧外渲染都经它）；没有遮挡图或强度为 0 时接收方什么都不取样。逐对象矩阵在绘制时用当前值现算 |
+| 体积云的噪声体（64³ RGBA8 数据）和生成它的 Worker | `weather/VolumetricClouds`（`terra-viewer/weather`） | 只读数据，整页生成一次；每个 viewer 各自建纹理上传。Worker 生成完立即关闭；还在生成时最后一个使用者销毁，Worker 随之关闭 |
 | 局部场景的裁剪遮罩节点、瓦片裁剪基础材质 `GlobeTileClipped`、3D Tiles 的遮罩组合节点 | `region/regionMask`、`globe/TileMaterial`、`tiles3d/nodeMaterials` | 区域参数按渲染器存（`setRegionGpuState`，WeakMap），节点在每次渲染 / 每次绘制时读当前渲染器的状态，没开局部场景的 viewer 遮罩恒为真；不需要渲染前重写。地球瓦片只有跨区域边界时才用裁剪材质，别的 viewer 的瓦片不受影响 |
 | 设备的几何与材质池 | `indoor/StylePool`（`sharedStylePool`） | 按键共享、引用计数：最后一个使用者释放后才 `dispose` |
 | 选择器编译缓存 | `indoor/selector` | 纯函数结果 |
@@ -623,6 +647,7 @@ const f = viewer.pickTileFeature(clientX, clientY); // 不在监听里时
 | Zstandard 解码器（SPZ 4 的高斯泼溅文件） | `splats/SplatLayer` | 无状态的 WebAssembly 模块，首次用到时从 three.js 的 addon 加载，所有图层共用 |
 | 泼溅射线查询的暂存数组 | `splats/splatIndex` | 一次查询内同步用完，不跨调用保留结果 |
 | EGM96 网格 | `core/Geoid` | 只读数据，首次使用时解码；只在瓦片 Worker 里用（每个 Worker 一份） |
+| 天气包（`terra-viewer/weather`） | `weather/WeatherKit` 的 `WeakMap` | 按 viewer 持有：云壳网格与材质、体积云的渲染目标与 uniform、云影的遮挡图都属于一个 viewer 的天气包，随它释放；模块级的只有上一行的噪声体 |
 | 特效包（`terra-viewer/effects`） | `effects/EffectKit` 的 `WeakMap` | 按 viewer 持有：扫描 pass、泛光、滤镜、每个图层的材质和 uniform 都属于一个 viewer 的特效包，随它释放。模块级的只有图层编号计数和 `regionMaskNode`（见上一行） |
 
 实测（2026-11-12，Chrome，演示应用的 WebGPU viewer 旁边再建 viewer）：一个 WebGL viewer 与演示应用的 WebGPU viewer 同时加载同一栋建筑（共用样式池的材质），然后销毁；再轮流以 WebGPU / WebGL 创建 6 个 viewer，各加建筑和 300 个聚合点位、渲染后销毁。全程控制台无错误，演示应用的建筑照常渲染（材质没有被别的 viewer 的销毁释放），最后只剩一个 canvas。另外，反复创建、销毁 40 次的泄漏测试见路线图 §10.5：Worker、canvas、`tv-*` 节点、窗口 / 文档监听、rAF 都回到基线。

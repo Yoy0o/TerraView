@@ -77,18 +77,22 @@ viewer.shadows.configure({ intensity: 0.7, softness: 2 }); // 只改给出的项
 
 ## 云层与体积云
 
-云默认不显示。`viewer.clouds` 远看是覆盖全球的**云壳**（约 10 km 高的一层，向东漂移）；相机降到约 300 km 以下时过渡到**体积云**：立体的积云层，可以从地面仰望、飞进云里、从云上俯瞰，云被山体和建筑挡住，开光照时在地面、建筑、3D Tiles 上投下随风移动的云影。体积云的天气跟随云壳：从太空看到云团的地方，底下就是成片的积云。
+云在子路径入口 `terra-viewer/weather` 里（不用云的宿主不增加体积），用 `weatherKit(viewer).clouds` 取得，默认不显示。远看是覆盖全球的**云壳**（约 10 km 高的一层，向东漂移）；相机降到约 300 km 以下时过渡到**体积云**：立体的积云层，可以从地面仰望、飞进云里、从云上俯瞰，云被山体和建筑挡住，开光照时在地面、建筑、3D Tiles 上投下随风移动的云影。体积云的天气跟随云壳：从太空看到云团的地方，底下就是成片的积云。
 
 ```ts
-// 创建时打开
-GeoViewer.create({ container, imagery, clouds: { visible: true, coverage: 0.55 } });
+import { weatherKit } from 'terra-viewer/weather';
 
-// 之后随时改（只改给出的项，非法值丢弃或夹紧）
-viewer.clouds.set({ visible: true, coverage: 0.4 });
-viewer.clouds.set({ volumetric: { bottom: 1200, thickness: 3000, windSpeed: 10, windHeading: 90 } });
-viewer.clouds.set({ volumetric: false });  // 只要云壳
-viewer.clouds.getOptions();                // 当前设置的副本
+// 每个 viewer 一份天气包，随 viewer 释放
+const { clouds } = weatherKit(viewer);
+
+// 随时改（只改给出的项，非法值丢弃或夹紧）
+clouds.set({ visible: true, coverage: 0.4 });
+clouds.set({ volumetric: { bottom: 1200, thickness: 3000, windSpeed: 10, windHeading: 90 } });
+clouds.set({ volumetric: false });  // 只要云壳
+clouds.getOptions();                // 当前设置的副本
 ```
+
+0.3.0 之前云在主入口（`viewer.clouds`、创建选项 `clouds`），选项和方法没有变，升级时把 `viewer.clouds` 换成 `weatherKit(viewer).clouds`，创建选项里的 `clouds` 改成创建后 `set`。
 
 **云壳**（`CloudOptions`）：
 
@@ -122,7 +126,7 @@ viewer.clouds.getOptions();                // 当前设置的副本
 - 进入局部场景、或建筑周围什么都不画（展台背景）时不画云；拾取不受云影响，点击会穿过云落到地面。
 - 体积云第一次出现前要在 Worker 里生成一份噪声（约 0.5 s，整页一次）。
 
-规范和实测见 [volumetric-clouds.md](../agents/volumetric-clouds.md)、[API 参考 §1.13](../api.md#_1-13-体积云)。
+规范和实测见 [volumetric-clouds.md](../agents/volumetric-clouds.md)、[API 参考 §1.13](../api.md#_1-13-云与体积云)。
 
 ## 档位与代价
 
@@ -141,7 +145,7 @@ viewer.clouds.getOptions();                // 当前设置的副本
 - **云壳**：开关的 GPU 时间差约 1 ms，集成显卡吃紧时可以换成云图（`textureUrl`，每片元一次采样）。
 - **体积云**：整帧多 0.4–1.2 ms（低分辨率交错追踪 + 时域重投影）；显存在第一次显示时分配，1080p 约 20 MB。集成显卡上 `medium` 档多 2–7 ms，必要时关掉 `volumetric`。
 
-明确要开或关时直接传选项，不必改档位：`GeoViewer.create({ shadows: true, clouds: { visible: true, volumetric: false } })`。
+明确要开或关时直接传选项，不必改档位：`GeoViewer.create({ shadows: true })`，云用 `weatherKit(viewer).clouds.set({ visible: true, volumetric: false })`。
 
 ## 没有地表时：展台背景
 

@@ -83,7 +83,7 @@
 - **物理大气**：Rayleigh + Mie + 臭氧单次散射，天空逐像素、地面空气透视逐顶点；地图模式（影像原色）与真实光照模式（按日期时间计算太阳位置、昼夜、晨昏、日落色彩）。随恒星时旋转的星空。
 - **光照跟随大气**：真实光照下，建筑和 3D Tiles 的太阳光颜色、天光（球谐探针）由同一个大气模型的 CPU 版算出；建筑、设备、3D Tiles 与地球瓦片有相同的空气透视（`viewer.lighting`、`viewer.date`）。
 - **日照阴影**：建筑和设备在自身、地面、3D Tiles 上投下随时间变化的阴影；阴影图按"建筑 ∩ 视野"适配并按纹素对齐，相机移动时边缘不抖，只在变化时重画（`viewer.shadows`）。
-- **云层**：远看是覆盖全球的云壳（程序噪声或自定义云图，向东漂移）；相机降到约 300 km 以下过渡为**体积云**：可以从地面仰望、飞进云里、从云上俯瞰，云被山体和建筑遮挡，开光照时在地面、建筑、3D Tiles 上投下随风移动的云影。低分辨率交错追踪加时域重投影，天气图只在移动时重画（`viewer.clouds`，[volumetric-clouds.md](docs/agents/volumetric-clouds.md)）。
+- **云层**：远看是覆盖全球的云壳（程序噪声或自定义云图，向东漂移）；相机降到约 300 km 以下过渡为**体积云**：可以从地面仰望、飞进云里、从云上俯瞰，云被山体和建筑遮挡，开光照时在地面、建筑、3D Tiles 上投下随风移动的云影。低分辨率交错追踪加时域重投影，天气图只在移动时重画（子路径 `terra-viewer/weather`，不用不占体积，`weatherKit(viewer).clouds`，[volumetric-clouds.md](docs/agents/volumetric-clouds.md)）。
 
 ### 3D Tiles
 
@@ -245,8 +245,10 @@ const resume = viewer.interaction.pause({ blockDefault: true });
 ### 局部场景、云与导航
 
 ```ts
+import { weatherKit } from 'terra-viewer/weather';                                                 // 云在子路径，不用不占体积
+
 await viewer.localScene.enter({ region: { type: 'circle', center: [116.39, 39.91], radius: 3000 } }); // 米
-viewer.clouds.set({ volumetric: { enabled: true, bottom: 1500, thickness: 1200 } });                 // 米
+weatherKit(viewer).clouds.set({ visible: true, volumetric: { enabled: true, bottom: 1500, thickness: 1200 } }); // 米
 viewer.navigation.home();
 await viewer.playIntro();
 ```
@@ -395,8 +397,7 @@ src/            SDK 源码，打成 npm 包
 ├─ core/        椭球、测地学、EGM96、太阳位置、事件、语言、错误、显存档位
 ├─ globe/       四叉树地球、加载调度、影像源、地形源（terrain/）、瓦片材质、Worker 构网
 ├─ atmosphere/  大气散射节点与 CPU 版、光照跟随大气、星空
-├─ clouds/      云壳、体积云、噪声 Worker
-├─ lighting/    日照阴影、云影
+├─ lighting/    日照阴影、太阳遮挡图（云影等）的接收节点
 ├─ tiles3d/     3D Tiles 图层、节点材质与渐显、LOD 策略、要素拾取
 ├─ splats/      高斯泼溅：格式解码（Worker）、预算、BVH 拾取、地理锚定
 ├─ vector/      GeoJSON 图层、矢量 Worker、注记
@@ -406,6 +407,7 @@ src/            SDK 源码，打成 npm 包
 ├─ local/       局部场景：侧壁、区域外压暗、调度
 ├─ post/        后期管线、描边、发光、超采样、调色、层级过渡、透明混合
 ├─ effects/     子路径 terra-viewer/effects：扫描、围墙、飞线、流光、泛光、LUT
+├─ weather/     子路径 terra-viewer/weather：云壳、体积云、噪声 Worker
 └─ viewer/      GeoViewer 及其部件、相机控制器与飞行、导航、交互、拾取缓冲
 demo/           演示应用，不进包：main.ts、ui/、data/（示例建筑、点位、泼溅场景地址）
 tests/          vitest 单元测试；tests/e2e/ 是 Playwright 浏览器冒烟

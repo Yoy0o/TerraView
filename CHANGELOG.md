@@ -4,6 +4,25 @@
 
 ## [未发布]
 
+### 云移到子路径 `terra-viewer/weather`（2026-12-15，破坏性）
+
+天气（雾、阴天、降水等，路线图 M4.10）将来都放在新的子路径入口 `terra-viewer/weather`，像 `terra-viewer/effects` 一样只经公共 API 接进 viewer；第一步（W0）把现有的云壳和体积云搬了过去。画面不变：新旧构建编出的着色器逐字节相同。
+
+- **升级须知**：
+  - `viewer.clouds` → `weatherKit(viewer).clouds`（`import { weatherKit } from 'terra-viewer/weather'`）。`CloudLayer` 的选项和方法不变（`set`、`getOptions`、`visible`、`onChange` 等）；天气包每个 viewer 一份，随 viewer 释放，也可以提前 `dispose()`。
+  - 去掉创建选项 `GeoViewerOptions.clouds`：改成创建后 `weatherKit(viewer).clouds.set({ ... })`。
+  - 主入口不再导出 `CloudLayer`、`CLOUD_DEFAULTS`、`VOLUMETRIC_CLOUD_DEFAULTS`、`CloudOptions`、`ResolvedCloudOptions`、`VolumetricCloudOptions`，改从 `terra-viewer/weather` 导入。
+  - 诊断快照 `viewer.snapshot()` 去掉 `scene.clouds`。
+  - 不 import 天气包的宿主没有云（原来默认也不显示）。
+- **体积**：主入口 `dist/terraview.js` 914 → 849 KB（gzip 270 → 259）；`dist/weather.js` 约 71 KB（gzip 23 KB），带生成云噪声的 Worker。`check:package` 增加 `weather.js` 的体积预算。
+- **主入口新增（高级），供天气包这类扩展使用**：
+  - `viewer.shadows.occlusion` / 类型 `SunOcclusionMap`：太阳遮挡图槽位。扩展给一张遮挡图（纹理、世界到图的矩阵、强度、高度范围），共享的 `sunShadowFactor()` 乘上它（只削弱直射光），太阳光随之 `castShadow`；默认为空，不起作用。云影改走它。
+  - `viewer.environmentState` / 类型 `EnvironmentState`：扩展每帧要读的环境状态（相机椭球高、光照开关、太阳方向与颜色、天光 SH、是否在局部场景、展台背景是否显示）。
+  - `ViewerExtension.beforeRender()`：在要画的帧里、日照阴影图之后、场景 pass 之前调用，扩展在这里画自己的渲染目标（云影图）。
+  - 大气导出 `atmosphereUniforms`、`aerialScatteringAlong`、`ScatteringResult`、`shIrradiance`：让子路径的着色器和 CPU 计算与主入口用同一套大气。
+- 构建与检查：库构建增加 `weather` 入口；`check:layers` 的子路径入口增加 `weather`（`src/clouds/` 并入 `src/weather/`）；`check-dts` 比对三个入口；`package.json` 的 `exports` / `typesVersions` 增加 `./weather`；打包宿主用天气包给右边的 viewer 开云，冒烟测试核对云影接进了遮挡图槽位。
+- 演示应用、示例 `lighting-clouds`、使用手册[光照、大气、阴影与云](docs/guide/environment.md)、API 参考 §1.13、§1.16、§3.11 同步。
+
 ### 动态特效子路径 `terra-viewer/effects`（2026-12-09）
 
 - **新子路径入口 `terra-viewer/effects`**（`dist/effects.js`，约 60 KB / gzip 18 KB，类型 `dist/types/effects/`）：大屏、园区和城市孪生常用的动态效果。不 import 它的宿主体积不变；它只经 `terra-viewer` 的公共 API 使用 viewer（库构建里是 external），页面上仍只有一份 viewer 和 three。`effectKit(viewer)` 取得每个 viewer 的特效包（随 viewer 释放）：

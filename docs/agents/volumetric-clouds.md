@@ -1,17 +1,19 @@
 # 体积云（近地）
 
-相机降到约 300 km 以下时，`viewer.clouds` 从覆盖全球的云壳过渡到立体的积云层：可以从地面仰望、飞进云里、从云上俯瞰，开"太阳光照"时云在地面、建筑和 3D Tiles 上投下随风移动的影子。API 见 [docs/api.md](../api.md) §1.13；远看的云壳见 [intro-and-navigation.md](intro-and-navigation.md) §3。
+相机降到约 300 km 以下时，云（`weatherKit(viewer).clouds`，子路径 `terra-viewer/weather`）从覆盖全球的云壳过渡到立体的积云层：可以从地面仰望、飞进云里、从云上俯瞰，开"太阳光照"时云在地面、建筑和 3D Tiles 上投下随风移动的影子。API 见 [docs/api.md](../api.md) §1.13；远看的云壳见 [intro-and-navigation.md](intro-and-navigation.md) §3。
 
-> 规划（2026-12-15，未实施）：云壳和体积云连同本文列出的文件将迁进天气子路径模块 `terra-viewer/weather`（`weatherKit(viewer).clouds`），云影改走主入口的太阳遮挡图槽位，见 [roadmap.md](roadmap.md) §3 M4.10"模块划分"。迁移是纯重构，本文的算法和规则不变，届时只改路径。
+> 2026-12-15（M4.10 W0）：云壳和体积云连同本文列出的文件从主入口迁进天气子路径模块 `terra-viewer/weather`（`src/weather/`，`weatherKit(viewer).clouds`），见 [roadmap.md](roadmap.md) §3 M4.10"模块划分"。纯重构：新旧构建编出的着色器逐字节相同，静止超采样画面的差异在两次基线之间的噪声以内。接线方式变了：体积云由天气包作为后期效果加进 `viewer.postProcessing`，每帧经 `ViewerExtension.update` 读 `viewer.environmentState`（相机高度、太阳方向与颜色、天光 SH、局部场景、展台背景）；云影图在 `ViewerExtension.beforeRender`（阴影图之后、场景 pass 之前，只在要画的帧）里画，经 `viewer.shadows.occlusion` 这个通用的太阳遮挡图槽位接进 `sunShadowFactor()`。
 
 | 模块 | 职责 |
 | --- | --- |
-| `clouds/VolumetricClouds.ts` | 后期效果（linear 阶段，`order = -50`）：渲染目标、帧状态（风、天气图锚点、重投影的上一帧位姿）、噪声体、何时重画天气图和云影图 |
-| `clouds/cloudNodes.ts` | 五个 pass 的 TSL 节点图（天气图、云影图、追踪、时域重投影、合成）和它们共用的部分（云层求交、天气查找、密度、光线步进、相函数），只构建节点、不持有状态 |
-| `clouds/volumetricCloudMath.ts` | 选项与夹紧、高度淡出、云层球壳求交（与着色器同一套公式）、步长增长、历史尺寸、交错顺序、天气图范围、噪声坐标取模（纯函数，有单测） |
-| `clouds/cloudNoise.ts` / `cloudNoise.worker.ts` | 可平铺的 3D 噪声（Perlin-Worley + 三个单八度 Worley，64³ RGBA8，1 MB），在 Worker 里生成（约 0.5 s），整页共享 |
-| `lighting/cloudShadows.ts` | 云影的共享接收节点，乘进 `sunShadowFactor()`，只削弱直射阳光 |
-| `clouds/CloudLayer.ts` | 选项（`volumetric`），云壳密度节点 `densityNode`（天气跟随云壳） |
+| `weather/WeatherKit.ts` | 天气包：每个 viewer 一份，创建云层和体积云、登记扩展（帧率、每帧更新、云影图）、挂上 / 卸下遮挡图，随 viewer 释放 |
+| `weather/VolumetricClouds.ts` | 后期效果（linear 阶段，`order = -50`）：渲染目标、帧状态（风、天气图锚点、重投影的上一帧位姿）、噪声体、何时重画天气图和云影图 |
+| `weather/cloudNodes.ts` | 五个 pass 的 TSL 节点图（天气图、云影图、追踪、时域重投影、合成）和它们共用的部分（云层求交、天气查找、密度、光线步进、相函数），只构建节点、不持有状态 |
+| `weather/volumetricCloudMath.ts` | 选项与夹紧、高度淡出、云层球壳求交（与着色器同一套公式）、步长增长、历史尺寸、交错顺序、天气图范围、噪声坐标取模（纯函数，有单测） |
+| `weather/cloudNoise.ts` / `cloudNoise.worker.ts` | 可平铺的 3D 噪声（Perlin-Worley + 三个单八度 Worley，64³ RGBA8，1 MB），在 Worker 里生成（约 0.5 s），整页共享 |
+| `weather/cloudMotion.ts` | 云壳和体积云在屏幕上的漂移决定的帧率（纯函数，原在 `viewer/framePacing`） |
+| `lighting/sunOcclusion.ts`（主入口） | 太阳遮挡图（`SunOcclusionMap`）的共享接收节点，乘进 `sunShadowFactor()`，只削弱直射阳光；图由 `viewer.shadows.occlusion` 给 |
+| `weather/CloudLayer.ts` | 选项（`volumetric`），云壳密度节点 `densityNode`（天气跟随云壳） |
 
 ## 1. 参考与来源
 

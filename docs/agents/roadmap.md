@@ -79,7 +79,7 @@
 | M1.4 GPU 版截帧过渡 | 完成（2026-11-18，P3.4） | DOM 淡出换成后期管线里的按深度重投影溶解，见 §0.2"P3.4 落地" |
 | M2.2 改查拾取缓冲深度 | 可选优化，暂缓 | 见 §3 M2.2 |
 | M3.7 八面体冒名顶替 | 未开始（M3 里唯一没做的一项） | M3 其余各项都已完成，见上表：M3.1、M3.2（2026-11-17）、M3.3（2026-11-18，按需渲染以空闲降帧 + 超采样画完后停画落地）、M3.4、M3.5、M3.9（2026-11-19）、M3.6（2026-11-09）、M3.8（2026-11-17） |
-| M4.1–M4.8、M4.10 孪生数据与空间分析 | M4.8 的高斯泼溅第一期与层级绑定完成（2026-11-22、11-23），M4.9 局部场景完成（2026-11-18），其余未开始 | §0.2 P4，按需求排期；高斯泼溅的后续分期见 [splats.md](splats.md) §11；天气（原 M4.8 的一项）2026-12-15 单列为 M4.10，规划成子路径模块 `terra-viewer/weather`（云也迁入），调研与分期见 §3 M4.10 |
+| M4.1–M4.8、M4.10 孪生数据与空间分析 | M4.8 的高斯泼溅第一期与层级绑定完成（2026-11-22、11-23），M4.9 局部场景完成（2026-11-18），M4.10 天气的 W0（云迁进 `terra-viewer/weather`）完成（2026-12-15），其余未开始 | §0.2 P4，按需求排期；高斯泼溅的后续分期见 [splats.md](splats.md) §11；天气（原 M4.8 的一项）2026-12-15 单列为 M4.10，规划成子路径模块 `terra-viewer/weather`（云也迁入），调研与分期见 §3 M4.10 |
 | 0.2.0 之后的发布 | 未发布 | 截至 2026-12-15，`v0.2.0` 之后有 19 个提交只在 main 上：C 组瓦片改进、持久缓存、`terra-viewer/effects`、`node16` 宿主类型变成 `any` 的修复、`typesVersions`。类型修复影响 0.2.0 的使用者，宜尽快发下一个版本。发版前先在 Actions 手动演练 Release（`c9319a9` 之后的 trusted publishing 和 registry 核对还没在真实发版里跑过） |
 | 已知问题 ISSUE-2 / 3 / 4 | 未处理 | Carto 预设要 key（待维护者在三个方案里选）、静止画面上新加的遮挡顶牌拿不到结果、地面盖住地下层和楼板，见 §9 和 progress-log §4 H 组 |
 | 动态特效后续批次（progress-log B15） | 未开始 | progress-log 写的是"按 2026-12-09 调研的分批建议"，但那份调研没有入库（`docs/`、`temp/` 里都找不到）；排期前要重新整理分批清单 |
@@ -807,7 +807,7 @@ IoT 数据管线（M4.5，E4）优先，它解锁场强图（M4.1）和高频数
 - 只显示一块区域（圆、矩形、多边形，或某个 3D Tiles 图层的范围）内的地形、影像和 3D Tiles，区域外不画、不加载；边缘可以画侧壁做成沙盘，也可以做成悬浮地块；背景换成展台天空；相机围绕区域活动。参考效果是 three-geo。
 - 做法：地球瓦片在可见性测试里按区域剔除，跨边界的瓦片换成带 `maskNode` 的共享裁剪材质；3D Tiles 用屏蔽插件加遮罩节点；区域坐标矩阵每次绘制在 CPU 上用 float64 计算（`onObjectUpdate`）。方案比较、交互、API 草案和分期见 [local-scene.md](local-scene.md)。
 
-### M4.10 天气（2026-12-15 调研并单列，同日规划成子路径模块 `terra-viewer/weather`；未开工）
+### M4.10 天气（2026-12-15 调研并单列，同日规划成子路径模块 `terra-viewer/weather`；W0 同日完成，第一期未开工）
 
 目标：园区、城市孪生大屏常用的天气状态（晴、多云、阴、雨、暴雨、雪、雾）。宿主设定一个整体的天气，云、雾、降水、地表外观跟着一起变，状态之间平滑过渡。只做画面，不做气象模拟。
 
@@ -891,7 +891,13 @@ IoT 数据管线（M4.5，E4）优先，它解锁场强图（M4.1）和高频数
 
 这些接口与 `regionMaskNode`、`ViewerExtension` 一样分级为"高级"，写进 docs/api.md；按 viewer 重写的共享 uniform 记进 docs/api.md §4。
 
-**云迁进模块（W0）**：云壳（`CloudLayer`）和体积云（`VolumetricClouds`、`cloudNodes`、`volumetricCloudMath`、`cloudNoise` 及其 Worker、`lighting/cloudShadows`）现在在主入口，`viewer.clouds` 是公共 API。统一后搬进 `src/weather/`，成为 `weatherKit(viewer).clouds`（选项和方法不变）。
+**云迁进模块（W0）** ✅ 2026-12-15 完成：云壳（`CloudLayer`）和体积云（`VolumetricClouds`、`cloudNodes`、`volumetricCloudMath`、`cloudNoise` 及其 Worker）原来在主入口，`viewer.clouds` 是公共 API；现在在 `src/weather/`，是 `weatherKit(viewer).clouds`（选项和方法不变），云影接收节点改成通用的 `lighting/sunOcclusion`。下面是当时的计划，落地时的差异：
+
+- 子路径的类型检查没有另建 `tsconfig.weather.json`，并进了 `tsconfig.effects.json`（两个子路径同样对照发布的声明）。
+- 体积云要的帧状态由主入口的 `viewer.environmentState`（高级）一次给出（相机高度、光照开关、太阳方向与颜色、天光 SH、局部场景、展台背景），不让模块自己拼。
+- 云影图要在阴影图之后、场景 pass 之前画，`ViewerExtension` 为此加了 `beforeRender()`（只在要画的帧调用）；遮挡图由 `viewer.shadows.bind()` 随阴影图一起重新绑定，帧外渲染不用另外处理。
+- 主入口补导出：`SunOcclusionMap`、`EnvironmentState`、`atmosphereUniforms`、`aerialScatteringAlong`、`ScatteringResult`、`shIrradiance`（都是高级）。
+- 结果：主入口 914.2 → 849.1 KB（gzip 270.0 → 259.4），`dist/weather.js` 70.7 KB（gzip 22.7）；新旧构建的着色器逐字节相同（WebGPU 61 个、WebGL 56 个），静止超采样的云画面差异在两次基线之间的噪声以内。
 
 - 理由：
   - 统一本身：预设要同时改云、雾、风、降水。云在主入口、其余在子路径时，风和云量要在两边各存一份。
@@ -902,7 +908,7 @@ IoT 数据管线（M4.5，E4）优先，它解锁场强图（M4.1）和高频数
   - 库构建要能从子路径入口输出 Worker（目前只有主入口带 Worker）；冒烟里"逐个销毁后 Worker 归零"照样要过。
 - 破坏性变更（0.x 的次版本允许）：`viewer.clouds`、`GeoViewerOptions.clouds`、主入口导出的 `CloudLayer`、`CLOUD_DEFAULTS`、`VOLUMETRIC_CLOUD_DEFAULTS` 及其类型移到 `terra-viewer/weather`。同步 CHANGELOG 的升级须知、docs/api.md §1.13、使用手册（`environment.md`、`viewer.md`）、示例 `lighting-clouds`、演示应用（`ControlPanel`、`settings`、`?clouds*` 参数）、[volumetric-clouds.md](volumetric-clouds.md) 的路径。
 - 验收：纯重构，画面不变。对照迁移前后编译出的着色器（逐字比较，只允许共享阴影节点多出槽位的采样），演示应用和示例里云、云影、静止超采样的行为不变；`check:layers`、`check:package`（含体积）、冒烟通过；主入口体积下降。
-- **待维护者决定**（progress-log §5）：是否接受上面的破坏性变更。不接受时的退路：云留在主入口，天气模块经 `viewer.clouds.set(...)` 写风和覆盖度；代价是风和云量两边各存一份，主入口要另外腾出接口的体积（调预算）。
+- ~~**待维护者决定**（progress-log §5）：是否接受上面的破坏性变更。~~ 2026-12-15 接受。
 
 **降水、闪电等只在子路径**：粒子、雨幕、遮挡高度图、溅水与涟漪、闪电、雾中模糊、预设与过渡、`weatherFromObservation` 都不进主入口。闪电的折线不 import `terra-viewer/effects` 的 `Lines`，模块里自己写（屏幕像素宽的线只是一段 TSL）；两个子路径共用的代码多起来时，再挪到主入口作为高级导出。
 
@@ -1024,7 +1030,7 @@ weather.set({
 
 | 期 | 内容 | 规模 |
 | --- | --- | --- |
-| W0 | 子路径 `terra-viewer/weather` 的骨架（入口、构建、分层检查、类型检查、预算、打包宿主）；云壳与体积云迁入、`weatherKit(viewer).clouds`；太阳遮挡图槽位；主入口去掉云的直接引用。纯重构，画面不变（见"模块划分"）。先等维护者决定破坏性变更 | 小到中（约 3–4 人日） |
+| W0 ✅ | （2026-12-15 完成）子路径 `terra-viewer/weather` 的骨架（入口、构建、分层检查、类型检查、预算、打包宿主）；云壳与体积云迁入、`weatherKit(viewer).clouds`；太阳遮挡图槽位；主入口去掉云的直接引用。纯重构，画面不变（见"模块划分"） | 小到中（约 3–4 人日） |
 | 一 | `weatherKit(viewer)`（预设、逐项覆盖、过渡、风统一）；主入口的参与介质与天空覆盖接口；雾与能见度（空气透视、天空、地球、体积云、泼溅、雾层起伏、霾的散射 / 吸收）及加载联动（剔除与画面分开）；阴天变暗；雨雪的近处粒子（解析运动 + 世界格子 + 风位移积分）和远处雨幕、相对速度、距离与竖直淡出、相机高度淡入、室内自动隐藏；档位字段；演示面板与 `?weather=` 参数；示例 `examples/weather`、手册新章节；纯函数单测 | 中（约 6–8 人日） |
 | 二 | 降水遮挡图（俯视高度图）；湿润、积水、涟漪、积雪（建筑、3D Tiles、地球），与楼层 AO 的颜色节点合并；溅水与落点涟漪（WebGPU 计算节点）；雾中模糊；闪电；`weatherFromObservation` | 中到大（约 8–10 人日） |
 | 三 | 体积云里的雨柱与按天气图的区域降水、镜头雨滴、多块天气区域、灯光在雾里的光柱（先试 `VolumeNodeMaterial`，再考虑 froxel）、雨痕外观贴图数组 | 按需求 |

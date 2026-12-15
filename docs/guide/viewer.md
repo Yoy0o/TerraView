@@ -86,7 +86,6 @@ const viewer = await GeoViewer.create({
 | `shadows` | 建筑的日照阴影（开光照时），默认按档位（`low` 关） | `viewer.shadows` |
 | `transparency` | 建筑透明表面的顺序无关混合（WebGPU），默认只在 `ultra` 开 | `viewer.transparency` |
 | `ambientOcclusion` | 楼层环境光遮蔽，默认开 | `viewer.indoor.ambientOcclusion` |
-| `clouds` | 云层设置；不写 `visible: true` 时云层隐藏 | `viewer.clouds` |
 | `contributionCulling` | 室内小设备的贡献剔除，默认关 | `viewer.indoor.culling` |
 
 ## 容器
