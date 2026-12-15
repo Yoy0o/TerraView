@@ -42,6 +42,7 @@
 | 底图影像、叠加层 | 内置影像预设、自定义 XYZ 地址、天地图密钥；天地图注记、边界、交通等叠加层的顺序和不透明度 | [影像、叠加层与地形](./imagery-terrain.md) |
 | 地形 | AWS、Mapbox、MapTiler、Cesium World Terrain、自定义 quantized-mesh，高程夸张 | 同上 |
 | 场景 | 大气、太阳光照与昼夜、星空、本地时间与时间流逝、日照阴影、透明混合、静止超采样、鲜明调色 | [光照、大气、阴影与云](./environment.md)、[描边、调色与自定义对象](./effects.md) |
+| 天气 | 预设（晴、多云、阴、雨、暴雨、雪、雾、霾，4 秒过渡）、能见度、降水、地面风、降雪、暂停雨雪 | [天气：雾、阴天、雨雪](./weather.md) |
 | 云层 | 云量、飘动、云底高度、风速、体积云 | [光照、大气、阴影与云](./environment.md) |
 | 开场动画 | 打开页面时地球自转后停在初始视角，重播 | [相机与导航](./camera.md) |
 | 3D Tiles | 按地址、Cesium ion 资产、Google 真实感 3D Tiles 加载；显隐、飞到、高度偏移、贴地 | [3D Tiles](./tiles3d.md) |
@@ -76,6 +77,7 @@
 | `?intro=0\|1` `?introDuration` `?introSpeed` `?introZoom` | 开场动画 |
 | `?clouds=0\|1` `?cloudCoverage` `?cloudOpacity` `?cloudSpeed` `?cloudHeight` `?cloudTexture=<url>` | 云壳 |
 | `?cloudVolumetric=0\|1` `?cloudBase` `?cloudThickness` `?cloudWind` `?cloudWindHeading` `?cloudDensity` `?cloudShadows=0\|1` | 体积云 |
+| `?weather=clear\|cloudy\|overcast\|rain\|storm\|snow\|fog\|haze` `?visibility=<米>\|inf` `?precipitation=0..1` `?weatherFade=<秒>` | 天气（打开时设置，不保存），见[天气](./weather.md) |
 | `?shadows=0\|1` `?oit=0\|1` `?ao=0\|1` `?aoIntensity` | 日照阴影、透明顺序无关混合、楼层环境光遮蔽 |
 | `?ss=0\|1` `?ssSamples=4–64` `?idleFps=0\|10–60` `?grade=neutral\|vivid` | 静止超采样、静止帧率、调色 |
 | `?tileCache=0\|1` | 瓦片持久缓存（IndexedDB，跨会话、离线可用；面板"瓦片缓存"里可看用量、清空） |

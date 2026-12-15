@@ -4,6 +4,19 @@
 
 ## [未发布]
 
+### 天气一期：雾与能见度、阴天、雨雪（2026-12-15）
+
+- **天气状态**（`terra-viewer/weather`）：`weatherKit(viewer).set({ preset, ...fields }, { duration })`。预设 `clear` / `cloudy` / `overcast` / `rain` / `storm` / `snow` / `fog` / `haze`，同时给的字段覆盖预设（云量、降水强度与类型、能见度、雾高、雾的画面浓度、散射比例与颜色、风、云底 / 厚度 / 密度）；过渡平滑（能见度按消光系数插值，风按速度矢量插值，雨雪交叉淡化），过渡中再设从当前画面出发。`get()`、`transitioning`、事件 `change` / `settled`、`time` / `paused` / `frameRate`。不调用 `set` 时天气是关的，只用云的宿主不受影响。天气接管云的显示、云量、云层和风（其余设置仍归宿主）。
+- **雨雪**：排在体积云之后的后期效果。粒子固定在世界里（风和下落在 CPU 上 float64 积分），按相对相机的速度拉成雨线，不足一像素时加宽并降低不透明度，在盒子边缘、镜头前、场景深度之后淡出，按天空与太阳光照（阴天变暗）并加雾；盒子外有两层雨幕。云底以下显示、两倍云底高度以上淡出，进入建筑楼层时淡出。粒子预算按档位（新字段 `GpuProfile.weather` / 类型 `WeatherQuality`：low 4,000 – ultra 64,000）。
+- **主入口新增的环境钩子（高级）**，天气包用它们，宿主也可以直接用：
+  - `viewer.fog`（`AtmosphereFog`，`FogOptions` / `FOG_DEFAULTS`）：指数高度分布的雾，按能见度（Koschmieder）设定，闭式积分；作用于空气透视（建筑、设备、3D Tiles）、地球瓦片、天空与星空、体积云和高斯泼溅；可选雾层起伏。默认关，关时画面与之前逐像素相同（已比对）。
+  - `viewer.skyCover`（0–1）：不画云的阴天，直射光让位于漫射光，天空与霾变灰，日轮隐去，天光探针与建筑的太阳光随之变化。
+  - `fogAlong`、`mediumUniforms`：给光线步进类着色器加雾；`extinctionForVisibility` / `visibilityForExtinction`。
+  - `environmentState` 增加 `groundHeight`（相机下方地面的椭球高）和 `indoors`（视图在建筑楼层以下）。
+- **加载随能见度放宽**：雾里看不见的地球瓦片放宽屏幕误差（最多 6 倍），3D Tiles 的远处放宽叠加按消光系数的衰减；只跟能见度走，与画面浓度（`visualScale`）分开。能见度 1 km 时地球瓦片数约降到三分之一。
+- **体积**：`dist/weather.js` 约 108 KB（gzip 33 KB），`check:package` 预算 78 → 120 KB（gzip 25 → 38）；主入口 856 KB（gzip 260），预算不变。
+- 演示应用：面板"天气"（预设、能见度、降水、地面风、降雪、暂停），URL 参数 `?weather=rain`、`?visibility`、`?precipitation`、`?weatherFade`。示例 `examples/weather`，使用手册新章节[天气](docs/guide/weather.md)，API 参考 §1.13、§3.8、§3.11、§4。冒烟测试增加 `?weather=rain`。
+
 ### 云移到子路径 `terra-viewer/weather`（2026-12-15，破坏性）
 
 天气（雾、阴天、降水等，路线图 M4.10）将来都放在新的子路径入口 `terra-viewer/weather`，像 `terra-viewer/effects` 一样只经公共 API 接进 viewer；第一步（W0）把现有的云壳和体积云搬了过去。画面不变：新旧构建编出的着色器逐字节相同。

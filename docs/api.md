@@ -270,22 +270,67 @@ await viewer.localScene.exit(); // 默认飞回进入前的视点
 
 局部场景中：拾取（含拾取缓冲）、`surfaceHeight`、防入地在区域外分别落空、返回侧壁底面高度；锚点在区域外的顶牌、注记、建筑隐藏；双击区域外回到总览（`interaction` 上 `tag: 'local-scene'`），`navigation.home()` 回到总览；云层隐藏。相机的活动范围是通用的 `controller.bounds`（`CameraBounds`，高级），不开局部场景也能用。
 
-### 1.13 云与体积云
+### 1.13 天气：雾、阴天、雨雪与云
 
-云在子路径入口 `terra-viewer/weather`（`dist/weather.js`，约 71 KB / gzip 23 KB，带一个生成噪声的 Worker；类型在 `dist/types/weather/`）。不 import 它的宿主不增加体积，也没有云。它和特效包一样只经 `terra-viewer` 的公共 API 接进 viewer（扩展、后期效果、场景里的网格、太阳遮挡图，见 §1.16 的扩展接口）。0.3.0 之前云在主入口（`viewer.clouds`、`GeoViewerOptions.clouds`），升级见 CHANGELOG。以后的雾、阴天、降水也放在这个子路径里（路线图 M4.10）。
+天气在子路径入口 `terra-viewer/weather`（`dist/weather.js`，约 108 KB / gzip 33 KB，带一个生成云噪声的 Worker；类型在 `dist/types/weather/`）。不 import 它的宿主不增加体积，也没有云、雾和雨雪。它和特效包一样只经 `terra-viewer` 的公共 API 接进 viewer（扩展、后期效果、场景里的网格、太阳遮挡图、雾与天空遮盖，见 §1.16 的扩展接口）。0.3.0 之前云在主入口（`viewer.clouds`、`GeoViewerOptions.clouds`），升级见 CHANGELOG。规划见路线图 M4.10（一期：本节的全部；以后：积雪与湿地面、闪电、雷达数据驱动等）。
 
 ```ts
 import { weatherKit } from 'terra-viewer/weather';
 
 const weather = weatherKit(viewer); // 每个 viewer 一个（WeakMap），重复调用返回同一个；viewer.dispose() 时一起释放
-weather.clouds.set({ visible: true, coverage: 0.55 });
+weather.set({ preset: 'rain' }, { duration: 5 }); // 5 秒过渡到雨天
+weather.set({ visibility: 800, wind: { speed: 10 } }); // 在当前天气上改几项，立即生效
+weather.clouds.set({ volumetric: { thickness: 4000 } }); // 云的其他设置仍归宿主
 ```
+
+一个**天气状态**统一驱动云、雾与能见度、阴天变暗、雨雪和风：预设填满所有字段，同时给的字段覆盖预设；省略的字段保持原值。不调用 `set` 时天气是关的：没有雾和雨雪，云完全由宿主经 `clouds` 管理（只用云的宿主照旧）。
 
 | 成员（`WeatherKit`） | 说明 |
 | --- | --- |
-| `clouds`（`CloudLayer`） | 云壳与体积云：`set(CloudOptions)`、`getOptions()`、`visible`（默认 false）。`CloudOptions`：`visible`、`coverage`（0–1，默认 0.5）、`opacity`（默认 0.9）、`speed`（向东漂移，经度°/秒，默认 0.5）、`height`（云壳高度，米，默认 10,000）、`fadeHeights`（默认 [60 km, 500 km]）、`textureUrl`（等距圆柱云图，null 为程序噪声）、`volumetric`（见下表） |
-| `frameRate` | 画面安静时云需要的帧率（云壳漂移、体积云的风，每帧最多移动 1.5 像素），只读 |
-| `dispose()` | 从 viewer 移除云并释放；`viewer.dispose()` 时自动调用 |
+| `set(options, transition?)` | 改天气（`WeatherOptions`，见下表）。`transition.duration`：秒，默认 0（立即）；过渡中再 `set` 从当前画面出发。未知预设抛 `TerraViewError`（`option-invalid`） |
+| `get()` | 最近一次设的天气（`ResolvedWeather` 副本；过渡中是目标）；没设过为 null |
+| `transitioning` | 是否在过渡中 |
+| `events` | `change`（`{ weather, duration }`，每次 `set`）、`settled`（`{ weather }`，过渡结束） |
+| `time` / `paused` | 天气时钟（秒，雨雪的运动来自它；可写）；`paused = true` 让雨雪停在原处，画面可以静止并超采样（云按自己的风继续动） |
+| `frameRate` | 雨雪下落时画面安静下的帧率，10–60，默认 30（`DEFAULT_WEATHER_FRAME_RATE`） |
+| `clouds`（`CloudLayer`） | 云壳与体积云（见本节后半）。`set` 之后，云的显示、云量、云底、厚度、密度和风由天气在过渡时写入；其余设置（透明度、纹理、阴影等）仍归宿主 |
+| `dispose()` | 从 viewer 移除云、雨雪，关掉它设的雾和天空遮盖；`viewer.dispose()` 时自动调用 |
+
+`WeatherOptions`（单位都是米、米/秒、度；不合法的值被丢弃或夹紧）：
+
+| 字段 | 说明 |
+| --- | --- |
+| `preset` | `clear` 晴、`cloudy` 多云、`overcast` 阴、`rain` 雨、`storm` 暴雨、`snow` 雪、`fog` 雾、`haze` 霾（`WEATHER_PRESETS`，各字段的值用 `weatherPreset(name)` 读） |
+| `cloudCover` | 云量 0–1：云的覆盖率；超过约 0.5 开始阴天变暗（`viewer.skyCover`），0.95 以上全阴 |
+| `precipitation` / `precipitationType` | 降水强度 0–1（0 无）/ `'rain'` \| `'snow'`；雨雪切换时两种粒子交叉淡化 |
+| `visibility` | 近地面的气象能见度（米，黑色目标对比度降到 2 % 的距离）；`Infinity` 无雾 |
+| `fogHeight` | 雾的密度每升高多少米降到 1/e（低值是贴地的雾）；`Infinity` 为均匀的雾 |
+| `fogVisualScale` | 只改画面上的雾浓度（0–4），加载仍按 `visibility` 放宽 |
+| `fogAlbedo` / `fogTint` | 散射占消光的比例 0–1（0.9 白雾，低值是灰霾）/ 散射光的颜色（线性 RGB 0–1，霾偏黄） |
+| `wind` | `{ speed, heading }`：近地风速（0–60 m/s）和去向（自北顺时针）；体积云、雨雪共用，过渡时按速度矢量插值（转向经过无风，不绕圈） |
+| `cloudBase` / `cloudThickness` / `cloudDensity` | 体积云的云底（椭球高）、厚度、密度倍数；雨雪在云底以下显示，相机升到两倍云底高度时淡出 |
+
+天气是近地的：相机离地 20–60 km 时雾淡出，高空看地球是晴的；雨雪只在云底附近及以下显示。进入建筑的楼层以下（`environmentState.indoors`）时雾和雨雪在 0.4 秒内淡出，返回时淡入。雾的参考高度跟随相机下方的地面（1.5 秒的滞后，越过悬崖不跳变）。
+
+**雨雪**是 linear 阶段、排在体积云之后的后期效果（`precipitation`，order −40）：相机周围一个盒子里的粒子（雨盒 44 × 44 × 28 m，雪 28 × 28 × 18 m）固定在世界里，走过雨里会穿过雨滴，而不是带着雨走；按相对相机的速度拉成短线（开车冒雨时雨线变长、斜向镜头），不足一像素宽时加宽并按比例降低不透明度，贴近镜头、盒子边缘、场景深度之后淡出，用天空和太阳的光照（阴天变暗）并加上 viewer 的雾。盒子之外是两层环绕相机的雨幕（32 m、75 m，逐像素画在场景更远的地方）。粒子数 = 档位预算（`viewer.gpu.weather.particles`：low 4,000 / medium 16,000 / high 32,000 / ultra 64,000）× √强度。代价：一次实例化绘制（WebGPU、RTX 40 系、1600×900：整帧 CPU 约 2 ms 不变）、一张画布大小的 RGBA16F 目标（1080p 约 16 MB，下雨时才分配，计入 `viewer.memory.framebuffers`）。不进拾取、阴影和透明排序。
+
+**雾与天空遮盖是主入口的钩子**，天气包按天气状态设置它们，宿主不用天气包也可以直接用（高级）：
+
+| 成员 | 说明 |
+| --- | --- |
+| `viewer.fog`（`AtmosphereFog`） | `set(Partial<FogOptions>)`、`get()`、`active`；`pictureVisibility`（画面上的能见度，米）。雾按指数高度分布、沿视线闭式积分：建筑、设备、3D Tiles（空气透视）、地球瓦片、天空与星空、体积云、高斯泼溅都被它衰减并蒙上雾的散射光（天光 + 太阳的 Henyey-Greenstein 相函数；地图模式下是中性灰）。默认关（能见度无穷），关时画面与没有这个钩子逐像素相同 |
+| `FogOptions` | `visibility`（米，默认 `Infinity`）、`height`（能见度所在的椭球高，米）、`scaleHeight`（米，默认 400，`Infinity` 均匀）、`albedo`（默认 0.9）、`anisotropy`（0–0.95，默认 0.6）、`tint`、`visualScale`（只改画面，0–4）、`strength`（0–1，画面与加载一起淡入淡出）、`undulation` / `undulationScale` / `drift`（雾层高度按噪声起伏：米、特征尺寸米、图案平移米）；默认值 `FOG_DEFAULTS` |
+| `viewer.skyCover` | 0–1：不画云的阴天。直射阳光让位于漫射光（建筑、地面、3D Tiles 的太阳光和天光探针随之变化），天空和远处的霾变灰，日轮隐去；默认 0 |
+| `fogAlong(dir, distance)`、`mediumUniforms` | 着色器里给没有片元位置的东西（光线步进）加雾：返回 `{ transmittance, radiance }`，在 `Fn` 里调用 |
+| `extinctionForVisibility(m)` / `visibilityForExtinction(β)` | Koschmieder 换算：β = 3.912 / 能见度 |
+
+**加载随能见度放宽**：雾里看不见的东西不必精细。地球瓦片的屏幕误差按到相机的雾透过率放宽（最多 6 倍，几乎看不见的瓦片不细化），3D Tiles 的远处放宽叠加一个按消光系数的高斯衰减。这只跟 `visibility` 走，`visualScale` 不影响；能见度 1 km 时实测地球瓦片数约降到三分之一。
+
+#### 云与体积云
+
+| 成员（`weather.clouds`，`CloudLayer`） | 说明 |
+| --- | --- |
+| `set(CloudOptions)` / `getOptions()` / `visible` | `CloudOptions`：`visible`（默认 false）、`coverage`（0–1，默认 0.5）、`opacity`（默认 0.9）、`speed`（向东漂移，经度°/秒，默认 0.5）、`height`（云壳高度，米，默认 10,000）、`fadeHeights`（默认 [60 km, 500 km]）、`textureUrl`（等距圆柱云图，null 为程序噪声）、`volumetric`（见下表） |
 
 远看是覆盖全球的云壳，相机降到约 300 km 以下时过渡到体积云：立体的积云层，可以从地面仰望、飞进云里、从云上俯瞰，云被山体和建筑挡住；开光照时在地面、建筑、3D Tiles 上投下云影。两者共用 `visible` 和 `coverage`，体积云的天气跟随云壳的密度（从太空看到的云团处，底下是成片的积云）。规范见 [volumetric-clouds.md](agents/volumetric-clouds.md)。
 
@@ -590,9 +635,10 @@ const f = viewer.pickTileFeature(clientX, clientY); // 不在监听里时
 | 导出 | 级别 |
 | --- | --- |
 | `atmosphereUniforms`、`aerialScatteringAlong`、`ScatteringResult`、`shIrradiance`（§1.16 扩展接口；云移到了 `terra-viewer/weather`，§3.11） | 高级 |
+| 雾与天空遮盖（§1.13）：`AtmosphereFog`（`viewer.fog`）、`FogOptions`、`FOG_DEFAULTS`、`fogAlong`、`mediumUniforms`、`extinctionForVisibility`、`visibilityForExtinction`；`viewer.skyCover` | 高级 |
 | `Ellipsoid`、`cartographic`、`WGS84_A` / `WGS84_B`、`geodeticToEcef`、`geodeticNormal`、`sunDirectionECEF` | 稳定 |
 | `EventEmitter`；`DEG2RAD`、`RAD2DEG`、`clamp`、`formatDegrees`、`formatDistance` | 稳定 |
-| `GpuTier`、`GpuProfile`（含 `shadows`、`orderIndependentTransparency`、`clouds`）、`TilesQuality`、`IndoorQuality`、`CloudQuality`（`viewer.gpu`、`GeoViewerOptions.gpuTier` 的类型） | 稳定 |
+| `GpuTier`、`GpuProfile`（含 `shadows`、`orderIndependentTransparency`、`clouds`、`weather`）、`TilesQuality`、`IndoorQuality`、`CloudQuality`、`WeatherQuality`（`viewer.gpu`、`GeoViewerOptions.gpuTier` 的类型） | 稳定 |
 | `gpuProfile`、`classifyGpu`、`parseGpuTier`、`GPU_TIERS`、`GpuHints` | 高级 |
 | 语言与错误（§1.6）：`LocaleId`、`DEFAULT_LOCALE`、`MESSAGES`、`ViewerMessages`、`ViewerMessageOverrides`、`resolveMessages`、`LocalizedText`、`localize`；`TerraViewError`、`TerraViewErrorCode`、`TerraViewErrorDetails`、`isTerraViewError` | 稳定 |
 
@@ -617,7 +663,8 @@ const f = viewer.pickTileFeature(clientX, clientY); // 不在监听里时
 
 | 导出 | 用途 | 级别 |
 | --- | --- | --- |
-| `weatherKit`、`WeatherKit` | 取得（第一次时创建）viewer 的天气包；目前是云（§1.13） | 稳定 |
+| `weatherKit`、`WeatherKit`、`WeatherTransition`、`WeatherEvents`、`DEFAULT_WEATHER_FRAME_RATE` | 取得（第一次时创建）viewer 的天气包：天气状态、过渡、事件、时钟与帧率（§1.13） | 稳定 |
+| `WeatherOptions`、`ResolvedWeather`、`WeatherPreset`、`WEATHER_PRESETS`、`weatherPreset`、`isWeatherPreset`、`PrecipitationType`、`WeatherWind`、`FOG_FADE_HEIGHTS` | 天气的字段、预设与它们的值、雾随相机高度淡出的范围 | 稳定 |
 | `CloudLayer`（`weatherKit(viewer).clouds`）、`CloudOptions`、`CLOUD_DEFAULTS`、`ResolvedCloudOptions`；体积云的 `VolumetricCloudOptions`、`VOLUMETRIC_CLOUD_DEFAULTS` | 云壳与体积云（0.3.0 之前在主入口） | 稳定 |
 
 ## 4. 多个 viewer
@@ -647,7 +694,8 @@ const f = viewer.pickTileFeature(clientX, clientY); // 不在监听里时
 | Zstandard 解码器（SPZ 4 的高斯泼溅文件） | `splats/SplatLayer` | 无状态的 WebAssembly 模块，首次用到时从 three.js 的 addon 加载，所有图层共用 |
 | 泼溅射线查询的暂存数组 | `splats/splatIndex` | 一次查询内同步用完，不跨调用保留结果 |
 | EGM96 网格 | `core/Geoid` | 只读数据，首次使用时解码；只在瓦片 Worker 里用（每个 Worker 一份） |
-| 天气包（`terra-viewer/weather`） | `weather/WeatherKit` 的 `WeakMap` | 按 viewer 持有：云壳网格与材质、体积云的渲染目标与 uniform、云影的遮挡图都属于一个 viewer 的天气包，随它释放；模块级的只有上一行的噪声体 |
+| 雾与天空遮盖的 uniform（`mediumUniforms`：开关、消光、参考高度与标高、相机高度与竖直方向、雾的环境光与太阳散射、相函数、起伏噪声的原点与轴、天空遮盖）和读它们的节点（`fogAlong`、地球瓦片、空气透视、天空） | `atmosphere/medium` | 每个 viewer 渲染前在 `updateEnvironment` 里重写全部值（`bindMedium`，帧外渲染也先经它）；没有雾的 viewer 写入"关"，节点里只多一个统一分支 |
+| 天气包（`terra-viewer/weather`） | `weather/WeatherKit` 的 `WeakMap` | 按 viewer 持有：天气状态与过渡、云壳网格与材质、体积云的渲染目标与 uniform、云影的遮挡图、雨雪的粒子网格、渲染目标与 uniform 都属于一个 viewer 的天气包，随它释放；模块级的只有上一行的噪声体。雾和天空遮盖写的是该 viewer 自己的 `viewer.fog` / `viewer.skyCover` |
 | 特效包（`terra-viewer/effects`） | `effects/EffectKit` 的 `WeakMap` | 按 viewer 持有：扫描 pass、泛光、滤镜、每个图层的材质和 uniform 都属于一个 viewer 的特效包，随它释放。模块级的只有图层编号计数和 `regionMaskNode`（见上一行） |
 
 实测（2026-11-12，Chrome，演示应用的 WebGPU viewer 旁边再建 viewer）：一个 WebGL viewer 与演示应用的 WebGPU viewer 同时加载同一栋建筑（共用样式池的材质），然后销毁；再轮流以 WebGPU / WebGL 创建 6 个 viewer，各加建筑和 300 个聚合点位、渲染后销毁。全程控制台无错误，演示应用的建筑照常渲染（材质没有被别的 viewer 的销毁释放），最后只剩一个 canvas。另外，反复创建、销毁 40 次的泄漏测试见路线图 §10.5：Worker、canvas、`tv-*` 节点、窗口 / 文档监听、rAF 都回到基线。

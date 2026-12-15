@@ -1,6 +1,6 @@
 # 光照、大气、阴影与云
 
-这一章讲画面的"天气"：地图模式和真实太阳光照、日期与时间、大气和星空、建筑的日照阴影、云壳与近地的体积云。它们都是 viewer 上的开关和设置，不需要额外加载数据。
+这一章讲画面的环境：地图模式和真实太阳光照、日期与时间、大气和星空、建筑的日照阴影、云壳与近地的体积云。它们都是 viewer 上的开关和设置，不需要额外加载数据。雾、阴天、雨雪和把它们连同云一起切换的天气预设见下一章[天气](./weather.md)。
 
 ## 地图模式与真实光照
 
@@ -92,6 +92,8 @@ clouds.set({ volumetric: false });  // 只要云壳
 clouds.getOptions();                // 当前设置的副本
 ```
 
+用了天气（`weather.set`，见[天气](./weather.md)）之后，云的显示、云量、云底、厚度、密度和风由天气在切换时写入，其余设置仍归你。
+
 0.3.0 之前云在主入口（`viewer.clouds`、创建选项 `clouds`），选项和方法没有变，升级时把 `viewer.clouds` 换成 `weatherKit(viewer).clouds`，创建选项里的 `clouds` 改成创建后 `set`。
 
 **云壳**（`CloudOptions`）：
@@ -126,7 +128,7 @@ clouds.getOptions();                // 当前设置的副本
 - 进入局部场景、或建筑周围什么都不画（展台背景）时不画云；拾取不受云影响，点击会穿过云落到地面。
 - 体积云第一次出现前要在 Worker 里生成一份噪声（约 0.5 s，整页一次）。
 
-规范和实测见 [volumetric-clouds.md](../agents/volumetric-clouds.md)、[API 参考 §1.13](../api.md#_1-13-云与体积云)。
+规范和实测见 [volumetric-clouds.md](../agents/volumetric-clouds.md)、[API 参考 §1.13](../api.md#云与体积云)。
 
 ## 档位与代价
 

@@ -26,6 +26,7 @@ TerraView 是一个基于 three.js 的三维地球 SDK，npm 包名 `terra-viewe
 | 放一个实景扫描的高斯泼溅场景 | [高斯泼溅](./splats.md) |
 | 做园区、楼宇的室内浏览 | [建筑、层级与实体](./indoor.md)，数据格式见[建筑数据制作手册](../building-data-manual.md) |
 | 让画面有真实的太阳、阴影、云 | [光照、大气、阴影与云](./environment.md) |
+| 雾、阴天、下雨下雪，切换天气 | [天气：雾、阴天、雨雪](./weather.md) |
 | 只展示一块区域，做成沙盘 | [局部场景](./local-scene.md) |
 | 把自己的 three.js 模型放到地球上，加描边、调色 | [描边、调色与自定义对象](./effects.md) |
 | 扩散圈、雷达扫描、电子围栏、飞线、道路流光、泛光和风格滤镜 | [动态特效](./animated-effects.md) |

@@ -84,6 +84,7 @@ const guide: DefaultTheme.SidebarItem[] = [
     text: '场景与画面',
     items: [
       { text: '光照、大气、阴影与云', link: '/guide/environment' },
+      { text: '天气：雾、阴天、雨雪', link: '/guide/weather' },
       { text: '局部场景（沙盘）', link: '/guide/local-scene' },
       { text: '描边、调色与自定义对象', link: '/guide/effects' },
       { text: '动态特效：扫描、围墙、飞线、流光', link: '/guide/animated-effects' },

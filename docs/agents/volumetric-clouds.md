@@ -6,9 +6,9 @@
 
 | 模块 | 职责 |
 | --- | --- |
-| `weather/WeatherKit.ts` | 天气包：每个 viewer 一份，创建云层和体积云、登记扩展（帧率、每帧更新、云影图）、挂上 / 卸下遮挡图，随 viewer 释放 |
+| `weather/WeatherKit.ts` | 天气包：每个 viewer 一份，创建云层、体积云和雨雪、登记扩展（帧率、每帧更新、云影图）、挂上 / 卸下遮挡图，随 viewer 释放。`weather.set` 之后天气在过渡时写入云的显示、云量、云底、厚度、密度和风（M4.10 一期） |
 | `weather/VolumetricClouds.ts` | 后期效果（linear 阶段，`order = -50`）：渲染目标、帧状态（风、天气图锚点、重投影的上一帧位姿）、噪声体、何时重画天气图和云影图 |
-| `weather/cloudNodes.ts` | 五个 pass 的 TSL 节点图（天气图、云影图、追踪、时域重投影、合成）和它们共用的部分（云层求交、天气查找、密度、光线步进、相函数），只构建节点、不持有状态 |
+| `weather/cloudNodes.ts` | 五个 pass 的 TSL 节点图（合成前对云加 viewer 的雾：`fogAlong`，M4.10 一期）（天气图、云影图、追踪、时域重投影、合成）和它们共用的部分（云层求交、天气查找、密度、光线步进、相函数），只构建节点、不持有状态 |
 | `weather/volumetricCloudMath.ts` | 选项与夹紧、高度淡出、云层球壳求交（与着色器同一套公式）、步长增长、历史尺寸、交错顺序、天气图范围、噪声坐标取模（纯函数，有单测） |
 | `weather/cloudNoise.ts` / `cloudNoise.worker.ts` | 可平铺的 3D 噪声（Perlin-Worley + 三个单八度 Worley，64³ RGBA8，1 MB），在 Worker 里生成（约 0.5 s），整页共享 |
 | `weather/cloudMotion.ts` | 云壳和体积云在屏幕上的漂移决定的帧率（纯函数，原在 `viewer/framePacing`） |

@@ -52,7 +52,7 @@
 
 - 三份 Vite 配置：`vite.config.ts` 是库构建和 Vitest，`vite.demo.config.ts` 是演示应用，`vite.examples.config.ts` 是示例（后两个都把 `terra-viewer` 解析到 `src/index.ts`）。文档站点的配置在 `docs/.vitepress/config.mts`。
 
-- 演示应用的 URL 参数：`?webgl` `?imagery=osm` `?noterrain` `?tileset=<url>` `?geojson=<url>` `?points=<url>`（点位标注）`?demo`（示例办公楼）`?building=<url>`，开场动画 `?intro=0|1` `?introDuration` `?introSpeed`，云层 `?clouds=0|1` `?cloudCoverage` `?cloudSpeed` `?cloudTexture=<url>` 等（见 intro-and-navigation.md §5），体积云 `?cloudVolumetric=0|1` `?cloudBase` `?cloudThickness` `?cloudWind` `?cloudWindHeading` `?cloudDensity` `?cloudShadows=0|1`（见 volumetric-clouds.md），贡献剔除 `?cull=1` `?cullThreshold` `?cullHysteresis` `?cullInterval` `?cullSelector`（见 indoor-bim.md §5.3），局部场景 `?region=circle:经度,纬度,半径km` / `rect:西,南,东,北` / `poly:经度,纬度;…`、`?regionLook=sandbox|float|dim`（见 local-scene.md §5.1），高斯泼溅 `?splats=<url>` `?splatsAt=经度,纬度[,椭球高]` `?splatsScale` `?splatsHeading` `?splatsUp=-y|+y|+z` `?splatsMax`（见 splats.md §8），显存档位 `?gpu=low|medium|high|ultra`（见 gpu-memory.md），静止帧率 `?idleFps=0|10–60`、静止超采样 `?ss=0|1` `?ssSamples=4–64`、调色 `?grade=neutral|vivid`（见 docs/api.md §1.8、§1.9），瓦片持久缓存 `?tileCache=0|1`（docs/api.md §1.15），以及 `#lon,lat,height,heading,pitch`。
+- 演示应用的 URL 参数：`?webgl` `?imagery=osm` `?noterrain` `?tileset=<url>` `?geojson=<url>` `?points=<url>`（点位标注）`?demo`（示例办公楼）`?building=<url>`，开场动画 `?intro=0|1` `?introDuration` `?introSpeed`，云层 `?clouds=0|1` `?cloudCoverage` `?cloudSpeed` `?cloudTexture=<url>` 等（见 intro-and-navigation.md §5），体积云 `?cloudVolumetric=0|1` `?cloudBase` `?cloudThickness` `?cloudWind` `?cloudWindHeading` `?cloudDensity` `?cloudShadows=0|1`（见 volumetric-clouds.md），天气 `?weather=rain|snow|fog|…` `?visibility` `?precipitation` `?weatherFade`（见 docs/guide/weather.md），贡献剔除 `?cull=1` `?cullThreshold` `?cullHysteresis` `?cullInterval` `?cullSelector`（见 indoor-bim.md §5.3），局部场景 `?region=circle:经度,纬度,半径km` / `rect:西,南,东,北` / `poly:经度,纬度;…`、`?regionLook=sandbox|float|dim`（见 local-scene.md §5.1），高斯泼溅 `?splats=<url>` `?splatsAt=经度,纬度[,椭球高]` `?splatsScale` `?splatsHeading` `?splatsUp=-y|+y|+z` `?splatsMax`（见 splats.md §8），显存档位 `?gpu=low|medium|high|ultra`（见 gpu-memory.md），静止帧率 `?idleFps=0|10–60`、静止超采样 `?ss=0|1` `?ssSamples=4–64`、调色 `?grade=neutral|vivid`（见 docs/api.md §1.8、§1.9），瓦片持久缓存 `?tileCache=0|1`（docs/api.md §1.15），以及 `#lon,lat,height,heading,pitch`。
 - 调试入口：演示应用里，浏览器控制台的 `window.viewer` 就是 `GeoViewer` 实例。
 
 ## 2. 目录与职责
@@ -61,7 +61,7 @@
 src/            SDK 源码，打成 npm 包；不能依赖 demo/
 ├─ index.ts     包入口：公共 API 只从这里导出（§3.10）
 ├─ style.css    SDK 样式，发布为 `terra-viewer/style.css`，类名前缀 `tv-`
-├─ core/        椭球（Ellipsoid）、测地学（geodesy，Worker 可用、无 three 依赖）、EGM96、太阳位置、EventEmitter、i18n（显示文案与语言）、errors（TerraViewError）、
+├─ core/        椭球（Ellipsoid）、测地学（geodesy，Worker 可用、无 three 依赖）、EGM96、太阳位置、EventEmitter、i18n（显示文案与语言）、errors（TerraViewError）、fogMath（雾的光学厚度闭式解、能见度换算，纯函数）、
 │               gpuProfile（显存档位、预算表（含高斯泼溅的泼溅数与球谐阶数）、帧缓冲估算，纯函数）、tsl（TSL 节点类型）、cameraBounds（相机活动范围的约定类型）
 ├─ globe/       四叉树地球：Globe（配置、每帧更新、瓦片选择、缓存淘汰、高程与射线查询）、
 │               TileLoader（请求调度：分通道优先级队列与并发、取消、下一级预取、每帧上传预算、失败上报）、requestSlots（Worker 下载向主线程领域名名额）、tileStore（瓦片持久缓存，IndexedDB，宿主开启）、
@@ -70,6 +70,7 @@ src/            SDK 源码，打成 npm 包；不能依赖 demo/
 │               Worker 构网、影像源、地形源
 │  └─ terrain/  地形源描述、quantized-mesh 解码、terrainTiling（主线程与 Worker 共用的分块 / 插值规则）、terrainDownloads（Worker 里的共享下载、取消与限流）
 ├─ atmosphere/  大气散射 TSL 节点（含建筑与 3D Tiles 的空气透视 `aerialPerspectiveOutputNode`）、大气的 CPU 版（atmosphereModel：透射率、天空、SH，常数两边共用）、
+│               medium（雾与天空遮盖：viewer.fog / viewer.skyCover 的共享 uniform 与节点 fogAlong / applyFog / overcast）、
 │               AtmosphereLighting（光照跟随大气：太阳颜色、天光探针）、星空
 ├─ lighting/    日照阴影：shadowFit（阴影图范围适配：包围盒足迹 ∩ 视锥足迹、纹素对齐、分档，纯函数）、
 │               SunShadows（viewer.shadows：自管的仅深度阴影图、共享接收节点 sunShadowFactor / unlitShadowOutputNode）、
@@ -94,7 +95,8 @@ src/            SDK 源码，打成 npm 包；不能依赖 demo/
 ├─ effects/     子路径入口 `terra-viewer/effects`（单独打包，只经包名 `terra-viewer` 用公共 API）：EffectKit（effectKit(viewer)，扩展 + 后期效果 + 图层）、
 │               EffectLayer（图层基类：显隐、层级绑定、贴地采样）、Scans（扫描图层与后期 pass）、Walls、Lines（飞线、流光）、flowMaterials（围墙与屏幕空间线条的 TSL 材质）、
 │               Looks（全局泛光、LUT）、effectMath（纯函数：相位、扫描图案的 CPU 参照、大圆与路径加密、顶点布局、LUT 预设）
-├─ weather/     子路径入口 `terra-viewer/weather`（同 effects 的规矩）：WeatherKit（weatherKit(viewer)，扩展 + 后期效果 + 云壳网格 + 太阳遮挡图）、
+├─ weather/     子路径入口 `terra-viewer/weather`（同 effects 的规矩）：WeatherKit（weatherKit(viewer)，扩展 + 后期效果 + 云壳网格 + 太阳遮挡图 + 雾与天空遮盖）、
+│               weatherState（预设、字段合并、过渡插值，纯函数）、Precipitation（雨雪的后期效果：粒子 pass + 雨幕）与 precipitationMath（纯函数）、
 │               云层（CloudLayer，远看的云壳）、体积云（VolumetricClouds：后期效果的渲染目标、帧状态、何时画什么；
 │               cloudNodes：天气图、云影图、追踪、时域重投影、合成各 pass 的 TSL 节点图；volumetricCloudMath 纯函数；
 │               cloudMotion：云在屏幕上的漂移决定的帧率，纯函数；cloudNoise 可平铺 3D 噪声 + Worker）
@@ -124,7 +126,7 @@ examples/       可运行示例，不进包；每个目录一页（index.html + 
 ├─ catalog.ts   示例清单（标题、简介、所属手册章节、数据署名）：示例列表页、各页标题和冒烟测试都读它
 ├─ shared/      示例页面的面板与控件（ui.ts、example.css），不是 SDK API
 └─ index.html   示例列表页（gallery.ts）
-tests/          vitest：effects / geo / camera / keyboard / flight / navigation / terrain / tileSelection / tileMeshLayout / requestScheduler / terrainDownloads / tileStore / vector / points / clusterTree / occlusion / selector / indoor / batching / backdrop / pickBuffer / interaction / surfaceHeight / intro / clouds / culling / gpuProfile / i18n / loadState / framePacing / models / tileFeatures / post / atmosphere / floorOcclusion / shadows / localRegion / volumetricClouds / splats / levelBinding；tests/e2e/ 是 Playwright 浏览器冒烟（*.e2e.ts，不归 vitest）
+tests/          vitest：effects / geo / camera / keyboard / flight / navigation / terrain / tileSelection / tileMeshLayout / requestScheduler / terrainDownloads / tileStore / vector / points / clusterTree / occlusion / selector / indoor / batching / backdrop / pickBuffer / interaction / surfaceHeight / intro / clouds / culling / gpuProfile / i18n / loadState / framePacing / models / tileFeatures / post / atmosphere / floorOcclusion / shadows / localRegion / volumetricClouds / splats / levelBinding / fog / weather；tests/e2e/ 是 Playwright 浏览器冒烟（*.e2e.ts，不归 vitest）
 docs/           文档站点的源（VitePress，发布到 GitHub Pages；docs/agents/ 除外）
 ├─ .vitepress/  站点配置（侧栏、搜索、链接改写）与主题（ExampleFrame：页内嵌入示例）
 ├─ index.md     站点首页
@@ -268,6 +270,7 @@ docs/           文档站点的源（VitePress，发布到 GitHub Pages；docs/a
 - **光照跟随大气与空气透视**（M3.5）：开光照时，建筑和 3D Tiles 的平行光颜色、天光探针（`viewer.skyProbe`，内部）由大气的 CPU 版（`atmosphere/atmosphereModel.ts`）在视点处算出，和着色器用同一套常数（改大气常数只改那里）。建筑、设备、3D Tiles 的材质挂共享的 `aerialPerspectiveOutputNode()` 作为 `outputNode`（与地球瓦片相同的空气透视，逐像素，100 m 内跳过）；新增这类材质时照样挂上，不要用 `scene.fog` / `scene.fogNode`（会作用到注记、云、展台等所有材质）。见 docs/api.md §1.10。
 - **日照阴影与透明混合**（M3.9）：开光照时一张自管的平行光阴影图（`viewer.shadows`，`lighting/SunShadows`），每帧按"建筑包围盒 ∩ 视锥"适配，只把建筑树（`indoor.root`）画进去，只在范围或建筑内容变化时重画。接收方读共享的 `sunShadowFactor()`：光照材质经太阳光的 `shadow.shadowNode`（只削弱直射），地球瓦片乘在直射项上，无光照的 3D Tiles 和展台背景用 `unlitShadowOutputNode` / 直接乘。新建的建筑网格要 `castShadow` / `receiveShadow`（`Building` 的 `shadowed()`、`BatchMesh` 构造里已设）；透明材质不投影。不要用 three 的 `SunLight` / `CSMShadowNode`（float32 世界坐标乘阴影矩阵，ECEF 下差半米），也不要给太阳光开 three 自己的阴影图。直接改建筑网格后调用 `viewer.shadows.invalidate()`。透明顺序无关混合（`viewer.transparency`，WebGPU，默认只在 `ultra`）只处理建筑实体网格和设备批次（`postProcessing.oitTest`）。见 docs/api.md §1.11。
 - **体积云**：近地（300 km 以下）的积云层是 linear 阶段的后期效果（`weather/VolumetricClouds`，节点图在 `weather/cloudNodes`），属于子路径 `terra-viewer/weather`，设置在 `weatherKit(viewer).clouds.set({ volumetric })`。天气图（按档位 512² / 1024²，随风滑动、只在锚点 / 风 / 设置变化时重画）跟随云壳的 `densityNode`；追踪每帧只画历史四分之一的像素（2×2 交错），其余按云距离、相机运动和风重投影；合成按场景深度上采样。云影经 `viewer.shadows.occlusion`（太阳遮挡图，`lighting/sunOcclusion`）乘进 `sunShadowFactor()`（只削弱直射光），有遮挡图时太阳光 `castShadow` 打开；云影图在 `ViewerExtension.beforeRender` 里画。体纹理没有 mip：噪声通道是单八度，着色器按像素足迹逐八度淡出，新增噪声查找照此处理。云壳的漂移被当作风（不触发重画天气图）。见 [volumetric-clouds.md](docs/agents/volumetric-clouds.md)。
+- **天气**（`terra-viewer/weather`，M4.10 一期，2026-12-15）：`weatherKit(viewer).set({ preset, ...fields }, { duration })` 一个状态驱动云、雾、阴天、雨雪和风（规则在 `weatherState.ts`，过渡插值能见度用消光系数、风用速度矢量）。雾和阴天是主入口的钩子 `viewer.fog`（`AtmosphereFog`）/ `viewer.skyCover`（`atmosphere/medium`，共享 uniform 每个 viewer 渲染前由 `bindMedium` 重写，关时画面逐像素不变）；新增需要加雾的材质：有片元位置的走空气透视 / `applyFog`，光线步进类用 `fogAlong`，泼溅这类不能改着色器的由 CPU 每层给（`fogAtPoint`）。加载放宽只跟能见度（`loadingExtinction`），不跟画面浓度。雨雪是 linear 阶段 order −40 的后期效果：粒子相位在 CPU 上 float64 积分并取模（相机位移也折进去），GPU 只做 `fract`，新增随时间运动的粒子照此处理，不要把累计时间或世界坐标直接传进着色器。天气淡出靠 `environmentState.indoors` / `groundHeight`。见 docs/guide/weather.md、docs/api.md §1.13。
 - **动态特效**（`terra-viewer/effects`，2026-12-09）：`effectKit(viewer)` 的扫描（后期 pass，按深度还原到扫描中心的东北天坐标系，矩阵 CPU float64）、围墙、飞线、流光（加法混合的网格，屏幕像素宽的线，`regionMaskNode` 裁剪，经 `surfaceHeight` 贴地）、全局泛光、LUT。动画相位在 CPU 上算（`cyclePhase`），帧率经 `ViewerExtension.frameRate` 声明（默认 30），不要每帧 `requestRender()`。新增特效照这个路子：图层继承 `EffectLayer`，纯规则写进 `effectMath.ts` 并补 `tests/effects.test.ts`，只用 `terra-viewer` 导出的东西。见 docs/api.md §1.16、使用手册 `docs/guide/animated-effects.md`。
 - **开场动画、云层、导航控制**：核心 API 是 `viewer.playIntro()`、`weatherKit(viewer).clouds`（子路径 `terra-viewer/weather`）、`viewer.navigation`，演示界面（`ui/NavigationBar`、面板开关、URL 参数）只调用它们。脚本化的相机运动走 `controller.playAnimation`，程序缩放 / 环绕走 `zoomBy` / `orbitBy`，不要直接改相机位姿，否则手势打断不了。见 [intro-and-navigation.md](docs/agents/intro-and-navigation.md)。
 
