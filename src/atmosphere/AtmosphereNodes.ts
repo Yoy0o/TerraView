@@ -51,7 +51,12 @@ export { ATMOSPHERE_HEIGHT_KM, GROUND_RADIUS_KM, TOP_RADIUS_KM, Z_SCALE } from '
 const RAYLEIGH_SCATTERING = vec3(...model.RAYLEIGH_SCATTERING); // 1/km
 const OZONE_ABSORPTION = vec3(...model.OZONE_ABSORPTION);
 
-/** Uniforms shared by every atmosphere-aware material (updated once per frame). */
+/**
+ * Uniforms shared by every atmosphere-aware material, written by each viewer before it renders
+ * (docs/api.md §4). Read them in your own nodes; do not write them.
+ *
+ * @advanced
+ */
 export const atmosphereUniforms = {
   /** Direction used for scattering; equals the real sun when lighting is on. */
   sunDirection: uniform(new Vector3(1, 0, 0)).setGroup(renderGroup),
@@ -139,6 +144,7 @@ function miePhase(mu: TSLNode): TSLNode {
   return mu.mul(mu).add(1).mul(k).div(pow(max(float(1 + g * g).sub(mu.mul(2 * g)), 1e-4), 1.5));
 }
 
+/** @advanced What `aerialScatteringAlong` returns (TSL nodes). */
 export interface ScatteringResult {
   inscatter: TSLNode;
   transmittance: TSLNode;
@@ -291,7 +297,7 @@ export function aerialPerspectiveOutputNode(): TSLNode {
 }
 
 /**
- * The aerial perspective's scattering between the camera and the point `distance` meters along
+ * @advanced The aerial perspective's scattering between the camera and the point `distance` meters along
  * the world direction `dir` (unit): for what has no fragment position of its own, such as the
  * volumetric clouds' march. The same integral (and ground stop) as `applyAerialPerspective`;
  * the caller scales `inscatter` by `groundHaze`. Call it inside an `Fn`, with the atmosphere on.

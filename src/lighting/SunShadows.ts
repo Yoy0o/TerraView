@@ -38,7 +38,7 @@ import { Fn, If, abs, cross, dFdx, dFdy, dot, float, min, mix, normalLocal, norm
 import { MeshBasicNodeMaterial, type WebGPURenderer } from 'three/webgpu';
 import { applyAerialPerspective } from '../atmosphere/AtmosphereNodes';
 import type { TSLNode } from '../core/tsl';
-import { cloudShadowFactor } from './cloudShadows';
+import { bindSunOcclusion, sunOcclusionFactor, type SunOcclusionMap } from './sunOcclusion';
 import { fitSunShadow, sameFit, shadowCameraMatrix, sunShadowStrength, type ShadowCaster, type ShadowFit, type ShadowView } from './shadowFit';
 
 /** Settings of the sun shadows (`viewer.shadows`). */
@@ -177,8 +177,8 @@ export function sunShadowFactor(): TSLNode {
         lit.assign(mix(1, sum.div(16), S.strength.mul(fade)));
       });
     });
-    // Clouds overhead (volumetric clouds): their own map, 1 while there are none.
-    return lit.mul(cloudShadowFactor());
+    // A layer overhead (the volumetric clouds of terra-viewer/weather): its own map, 1 while there is none.
+    return lit.mul(sunOcclusionFactor());
   })();
   return sharedFactor;
 }
@@ -235,6 +235,7 @@ export class SunShadows {
   /** Fit the map was last drawn with (null: not drawn, or drawn before a change). */
   private drawnFit: ShadowFit | null = null;
   private strength = 0;
+  private _occlusion: SunOcclusionMap | null = null;
   private readonly depthMaterials = new Map<unknown, MeshBasicNodeMaterial>();
   private disposed = false;
 
@@ -263,6 +264,24 @@ export class SunShadows {
     if (!v) this.release();
     this.drawnFit = null;
     this.changed(true);
+  }
+
+  /**
+   * @advanced A sun occlusion map of a layer above the ground (the cloud shadows of
+   * `terra-viewer/weather`), or null. While one is set the sun light runs the shared shadow node
+   * also with building shadows off (lit materials rebuild once when that flips); the map's
+   * fields are read every time the viewer renders (its `strength` 0: nothing this frame).
+   * Shown while `viewer.lighting` is on, like the shadows of buildings.
+   */
+  get occlusion(): SunOcclusionMap | null {
+    return this._occlusion;
+  }
+
+  set occlusion(map: SunOcclusionMap | null) {
+    if (map === this._occlusion) return;
+    const toggled = (map === null) !== (this._occlusion === null);
+    this._occlusion = map;
+    this.changed(toggled);
   }
 
   /** How dark a full shadow is, 0–1. */
@@ -367,6 +386,7 @@ export class SunShadows {
    */
   bind(): void {
     sunShadowFactor();
+    bindSunOcclusion(this._occlusion);
     // Only a map drawn for the current fit (until `render` draws it, the frame is without shadows).
     const active = this.strength > 0 && this.target !== null && this.fit !== null && sameFit(this.fit, this.drawnFit);
     S.strength.value = active ? this.strength : 0;

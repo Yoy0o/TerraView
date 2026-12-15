@@ -219,8 +219,10 @@ export function shBasis(x: number, y: number, z: number, out: number[] = new Arr
  * Irradiance (cosine-weighted integral of radiance) of SH radiance
  * coefficients at a unit normal: the formula three.js lights a surface with
  * (`getShIrradianceAt`). `sh` holds 9 RGB triplets.
+ *
+ * @advanced
  */
-export function shIrradiance(sh: readonly Vec3[], x: number, y: number, z: number): Vec3 {
+export function shIrradiance(sh: readonly ReadonlyVec3[], x: number, y: number, z: number): Vec3 {
   const k = [
     0.886227,
     2 * 0.511664 * y,

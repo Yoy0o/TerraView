@@ -42,6 +42,9 @@
     "*": {
       "effects": [
         "./dist/types/effects/index.d.ts"
+      ],
+      "weather": [
+        "./dist/types/weather/index.d.ts"
       ]
     }
   },
@@ -53,6 +56,10 @@
     "./effects": {
       "types": "./dist/types/effects/index.d.ts",
       "import": "./dist/effects.js"
+    },
+    "./weather": {
+      "types": "./dist/types/weather/index.d.ts",
+      "import": "./dist/weather.js"
     },
     "./style.css": "./dist/terraview.css",
     "./package.json": "./package.json"

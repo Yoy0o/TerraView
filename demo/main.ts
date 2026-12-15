@@ -1,6 +1,7 @@
 import 'terra-viewer/style.css';
 import './style.css';
 import { AWS_TERRARIUM, COLOR_GRADING_PRESETS, GeoViewer, parseGpuTier, type ViewPosition } from 'terra-viewer';
+import { weatherKit } from 'terra-viewer/weather';
 import { ControlPanel, createImagery } from './ui/ControlPanel';
 import { h } from './ui/dom';
 import { FeaturePopup } from './ui/FeaturePopup';
@@ -69,19 +70,6 @@ async function main(): Promise<void> {
   try {
     viewer = await GeoViewer.create({
       homeView: DEFAULT_VIEW,
-      clouds: {
-        visible: cloudParams.visible ?? settings.clouds,
-        coverage: settings.cloudCoverage,
-        speed: settings.cloudSpeed,
-        ...cloudParams.options,
-        // Volumetric clouds: saved panel settings (on / off only when chosen there), then ?cloudVolumetric / ?cloudBase / ….
-        volumetric: {
-          ...(settings.cloudVolumetric === null ? {} : { enabled: settings.cloudVolumetric }),
-          bottom: settings.cloudBase,
-          windSpeed: settings.cloudWind,
-          ...(typeof cloudParams.options.volumetric === 'object' ? cloudParams.options.volumetric : {}),
-        },
-      },
       contributionCulling: { ...cullParams.options, enabled: cullParams.enabled ?? false },
       // ?ao=0|1 floor ambient occlusion off / on (default on), ?aoIntensity=0..1 its strength.
       ambientOcclusion: { enabled: parseFlag(params, 'ao') ?? true, intensity: parseNumber(params, 'aoIntensity', 0, 1) },
@@ -112,6 +100,22 @@ async function main(): Promise<void> {
     return;
   }
   splash.remove();
+
+  // Clouds (terra-viewer/weather), right after the viewer: before the first frame, as the options did.
+  const weather = weatherKit(viewer);
+  weather.clouds.set({
+    visible: cloudParams.visible ?? settings.clouds,
+    coverage: settings.cloudCoverage,
+    speed: settings.cloudSpeed,
+    ...cloudParams.options,
+    // Volumetric clouds: saved panel settings (on / off only when chosen there), then ?cloudVolumetric / ?cloudBase / ….
+    volumetric: {
+      ...(settings.cloudVolumetric === null ? {} : { enabled: settings.cloudVolumetric }),
+      bottom: settings.cloudBase,
+      windSpeed: settings.cloudWind,
+      ...(typeof cloudParams.options.volumetric === 'object' ? cloudParams.options.volumetric : {}),
+    },
+  });
 
   viewer.atmosphere = settings.atmosphere;
   viewer.lighting = settings.lighting;
@@ -190,8 +194,8 @@ async function main(): Promise<void> {
   if (region) panel.localPanel.enter(region, parseRegionLook(params.get('regionLook')));
   else if (params.has('region')) panel.notify('?region 参数格式不对：circle:经度,纬度,半径km / rect:西,南,东,北 / poly:经度,纬度;…', 'error');
 
-  // Handy for debugging from the console.
-  (window as unknown as { viewer: GeoViewer }).viewer = viewer;
+  // Debugging from the console: window.viewer, window.weather (the weather kit).
+  Object.assign(window, { viewer, weather });
 }
 
 function isTyping(e: KeyboardEvent): boolean {

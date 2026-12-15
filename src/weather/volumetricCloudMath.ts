@@ -5,7 +5,12 @@
  * step growth, the reduced-resolution history and its 2 × 2 interleave, and the extents
  * of the weather and cloud-shadow maps. Pure functions, no three.js: unit-tested.
  */
-import { smoothstep } from '../core/math';
+
+/** Hermite step from 0 at `e0` to 1 at `e1` (the CPU twin of TSL's `smoothstep`; this module stays free of imports: the noise Worker uses it). */
+export function smoothstep(e0: number, e1: number, x: number): number {
+  const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
+}
 
 export interface VolumetricCloudOptions {
   /**

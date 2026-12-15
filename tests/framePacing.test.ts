@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  cloudFrameRate,
   DEFAULT_IDLE_FRAME_RATE,
   drawMode,
   FramePacer,
@@ -9,6 +8,7 @@ import {
   normalizeIdleFrameRate,
   QUIET_MS,
 } from '../src/viewer/framePacing';
+import { cloudFrameRate } from '../src/weather/cloudMotion';
 
 /** Animation frames of a 60 Hz display from `start` for `ms`, and which of them the pacer runs. */
 function run(pacer: FramePacer, start: number, ms: number, floorRate = 0): number[] {

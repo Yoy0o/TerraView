@@ -20,7 +20,7 @@ import {
   stepAdaptiveError,
   tilesFalloffDensity,
 } from '../src/tiles3d/lodPolicy';
-import { CLOUD_SCALES, WEATHER_MAX_REACH } from '../src/clouds/volumetricCloudMath';
+import { CLOUD_SCALES, WEATHER_MAX_REACH } from '../src/weather/volumetricCloudMath';
 import { applyTexturePolicy, type PolicyTexture } from '../src/tiles3d/nodeMaterials';
 
 const MB = 2 ** 20;

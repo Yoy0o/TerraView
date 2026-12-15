@@ -5,7 +5,6 @@
  */
 import type { DirectionalLight, HemisphereLight, LightProbe } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
-import type { CloudLayer } from '../clouds/CloudLayer';
 import { estimateFramebufferBytes, type GpuHints } from '../core/gpuProfile';
 import type { Globe } from '../globe/Globe';
 import type { IndoorManager } from '../indoor/IndoorManager';
@@ -47,7 +46,6 @@ export interface SnapshotSource extends MemorySource {
   readonly atmosphere: boolean;
   readonly showGlobe: boolean;
   readonly showStars: boolean;
-  readonly clouds: CloudLayer;
   readonly vectorLayers: readonly GeoJsonLayer[];
   readonly pointLayers: readonly PointLayer[];
   readonly markers: MarkerManager;
@@ -101,7 +99,6 @@ export function viewerSnapshot(v: SnapshotSource): ViewerSnapshot {
       atmosphere: v.atmosphere,
       showGlobe: v.showGlobe,
       showStars: v.showStars,
-      clouds: v.clouds.mesh.visible,
       timeMultiplier: v.timeMultiplier,
     },
     globe: { ...v.globe.stats, shown: v.showGlobe },

@@ -3,7 +3,7 @@
  * together and exposes the public API. The work is in its parts, which get what they need
  * through narrow host interfaces and never import this file:
  *
- *   ViewerEnvironment  sun, atmosphere and star uniforms, lights, shadow fit, cloud frame state
+ *   ViewerEnvironment  sun, atmosphere and star uniforms, lights, shadow fit, environment state
  *   FrameLoop          per-frame update and draw, idle pacing, renders outside the loop, stats
  *   ViewerPicking      picks under the cursor, along view rays and for camera gestures
  *   ViewerLayers       3D Tiles / GeoJSON / point / Gaussian splat layers, glTF loading, ground heights
@@ -28,8 +28,6 @@ import { WebGPURenderer } from 'three/webgpu';
 import { mix, positionWorldDirection, vec3 } from 'three/tsl';
 import { atmosphereUniforms, skyColorNode } from '../atmosphere/AtmosphereNodes';
 import { StarField } from '../atmosphere/Stars';
-import { CloudLayer } from '../clouds/CloudLayer';
-import { VolumetricClouds } from '../clouds/VolumetricClouds';
 import { cartographic, Ellipsoid, type Cartographic } from '../core/Ellipsoid';
 import { EventEmitter } from '../core/EventEmitter';
 import { classifyGpu, effectivePixelRatio, gpuProfile, type GpuProfile } from '../core/gpuProfile';
@@ -90,6 +88,7 @@ import type {
   SphereFlightOptions,
   SurfacePick,
   TargetView,
+  EnvironmentState,
   ViewerEvents,
   ViewerExtension,
   ViewerSnapshot,
@@ -130,13 +129,6 @@ export class GeoViewer {
   readonly controller: GlobeCameraController;
   /** @internal */
   readonly stars = new StarField();
-  /**
-   * Clouds (hidden by default: `clouds.visible = true`): an animated layer over the imagery
-   * seen from far away, volumetric clouds near the ground (`clouds.set({ volumetric })`).
-   */
-  readonly clouds: CloudLayer;
-  /** @internal Volumetric clouds near the ground (a post effect; settings in `clouds`). */
-  private readonly volumetricClouds: VolumetricClouds;
   /** UI-free navigation commands: zoom, rotate, tilt, home, orbit, fullscreen, screenshot, opening spin. */
   readonly navigation: NavigationControls;
   /** @internal */
@@ -246,6 +238,15 @@ export class GeoViewer {
   private readonly onInput = () => this.wake();
   /** The viewer's parts (see the file header). */
   private readonly environment: ViewerEnvironment;
+  private readonly _environmentState: EnvironmentState = {
+    cameraHeight: 0,
+    lighting: false,
+    sunDirection: new Vector3(),
+    sunColor: null,
+    skyLight: null,
+    localScene: false,
+    studioBackdrop: false,
+  };
   private readonly frameLoop: FrameLoop;
   private readonly picking: ViewerPicking;
   private readonly layers: ViewerLayers;
@@ -320,13 +321,6 @@ export class GeoViewer {
     this.labels.heightProvider = (lon, lat) => (this.state.showGlobe ? this.globe.getHeight(lon, lat) : 0);
     this.scene.add(this.labels.group);
     this.scene.add(this.stars.mesh);
-    this.clouds = new CloudLayer(this.ellipsoid, { volumetric: profile.clouds.volumetric });
-    this.clouds.onChange = () => {
-      this.updateSunCasting();
-      this.requestRender();
-    };
-    if (options.clouds) this.clouds.set(options.clouds);
-    this.scene.add(this.clouds.mesh);
     this.scene.add(this.sunLight, this.sunLight.target, this.skyLight, this.skyProbe);
     this.scene.background = new Color(0x000000);
     this.backdrop = new IndoorBackdrop(this.ellipsoid);
@@ -404,9 +398,6 @@ export class GeoViewer {
     this.postProcessing.add(grading);
     this.postProcessing.add(this.levelTransition);
     this.postProcessing.add(outline);
-    this.volumetricClouds = new VolumetricClouds(renderer, this.clouds, this.ellipsoid, profile.clouds);
-    this.volumetricClouds.onReady = () => this.requestRender();
-    this.postProcessing.add(this.volumetricClouds);
     this.effects = new ViewerEffects(this.marks, outline, glow, () => this.requestRender());
     this.colorGrading = new ColorGrading(renderer, grading, () => this.requestRender());
     if (options.colorGrading) this.colorGrading.set(options.colorGrading);
@@ -489,8 +480,6 @@ export class GeoViewer {
       pacer: this.pacer,
       globe: this.globe,
       controller: this.controller,
-      clouds: this.clouds,
-      volumetricClouds: this.volumetricClouds,
       stars: this.stars,
       sunLight: this.sunLight,
       skyLight: this.skyLight,
@@ -1043,8 +1032,8 @@ export class GeoViewer {
   /**
    * Draws the view again, at the full frame rate for at least a second (a still, supersampled
    * view is drawn live and refined again). The viewer notices changes made through the SDK
-   * (input, camera motion, loading, level changes, layers, entity styles and visibility, cloud,
-   * layer and grading settings; docs/api.md §1.8); call this after changing three.js objects
+   * (input, camera motion, loading, level changes, layers, entity styles and visibility, layer
+   * and grading settings; docs/api.md §1.8); call this after changing three.js objects
    * behind its back (objects added to `viewer.scene`, their transforms or materials), or the
    * change shows only with the next idle frame, and in a still view only with the next change.
    */
@@ -1084,14 +1073,31 @@ export class GeoViewer {
   }
 
   /**
-   * The sun light runs the shared shadow node (`sunShadowFactor`) while building shadows or cloud
-   * shadows are wanted; lit materials rebuild once when this flips.
+   * The environment of the current frame as the viewer computed it, before the extensions run
+   * (`ViewerExtension.update`): for extensions that light or place things in the sky the way the
+   * viewer does (the volumetric clouds of `terra-viewer/weather`). The object is reused.
+   *
+   * @advanced
+   */
+  get environmentState(): Readonly<EnvironmentState> {
+    const e = this._environmentState;
+    e.cameraHeight = this.state.cameraCarto.height;
+    e.lighting = this.state.lighting;
+    e.sunDirection.copy(atmosphereUniforms.lightDirection.value as Vector3);
+    const light = this.environment.light;
+    e.sunColor = light?.sunColor ?? null;
+    e.skyLight = light?.sh ?? null;
+    e.localScene = this.localScene.engaged;
+    e.studioBackdrop = (this.backdrop.amount.value as number) > 0.5;
+    return e;
+  }
+
+  /**
+   * The sun light runs the shared shadow node (`sunShadowFactor`) while building shadows or a sun
+   * occlusion map (`shadows.occlusion`) are wanted; lit materials rebuild once when this flips.
    */
   private updateSunCasting(): void {
-    // Also called while the constructor sets the cloud options, before the shadows exist.
-    const shadows = this.shadows as SunShadows | undefined;
-    if (!shadows) return;
-    this.sunLight.castShadow = shadows.enabled || (this.volumetricClouds?.wantsShadows ?? false);
+    this.sunLight.castShadow = this.shadows.enabled || this.shadows.occlusion !== null;
   }
 
   dispose(): void {
@@ -1118,7 +1124,6 @@ export class GeoViewer {
     this.markers.dispose();
     this.markerOcclusion.dispose();
     this.backdrop.dispose();
-    this.clouds.dispose();
     this.labels.dispose();
     this.vectors.dispose();
     this.globe.dispose();

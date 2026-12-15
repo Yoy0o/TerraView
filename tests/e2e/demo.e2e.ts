@@ -6,6 +6,7 @@
  * console error or request to another origin.
  */
 import { expect, test } from '@playwright/test';
+import type { WeatherKit } from 'terra-viewer/weather';
 import { backendOf, framesOf, liveWorkers, probeBackend, waitForGlobe, waitForViewer, watch, type SmokeWindow } from './smoke';
 
 test('demo: globe, building levels, dispose', async ({ page, baseURL }, info) => {
@@ -102,11 +103,19 @@ test('demo: volumetric clouds near the ground, cloud shadows, dispose', async ({
   await framesOf(page, 'viewer', 6);
   const state = await page.evaluate(() => {
     const v = (window as unknown as SmokeWindow).viewer!;
+    // The demo's weather kit (terra-viewer/weather), window.weather.
+    const weather = (window as unknown as { weather: WeatherKit }).weather;
     const fx = v.postProcessing.get('volumetric-clouds')!;
-    return { gpuBytes: fx.gpuBytes ?? 0, castShadow: v.sunLight.castShadow, volumetric: v.clouds.getOptions().volumetric.enabled };
+    return {
+      gpuBytes: fx.gpuBytes ?? 0,
+      castShadow: v.sunLight.castShadow,
+      occlusion: v.shadows.occlusion !== null,
+      volumetric: weather.clouds.getOptions().volumetric.enabled,
+    };
   });
   expect(state.volumetric).toBe(true);
   expect(state.castShadow).toBe(true);
+  expect(state.occlusion).toBe(true);
   expect(state.gpuBytes).toBeGreaterThan(1_000_000);
 
   // Up through the fade: the clouds stop taking part, the shell shows.

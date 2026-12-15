@@ -3,6 +3,7 @@
 import 'terra-viewer/style.css';
 import { AWS_TERRARIUM, COLOR_GRADING_PRESETS, GeoViewer, IMAGERY_PRESETS, type BuildingDoc, type GeoViewerOptions } from 'terra-viewer';
 import { effectKit } from 'terra-viewer/effects';
+import { weatherKit } from 'terra-viewer/weather';
 
 async function start(id: string, view: GeoViewerOptions['initialView']): Promise<GeoViewer> {
   return GeoViewer.create({
@@ -43,6 +44,9 @@ rightFx.addScan({ type: 'radar', center: [116.3975, 39.999], radius: 120 });
 rightFx.addFlowLines({ lines: [{ positions: [[116.3965, 39.9985], [116.3985, 39.9995]] }] });
 rightFx.bloom.set({ enabled: true });
 rightFx.lut.set({ table: 'tech', intensity: 0.5 });
+// The weather subpath (packed separately, with its cloud noise Worker): clouds on the right viewer.
+const rightWeather = weatherKit(right);
+rightWeather.clouds.set({ visible: true, coverage: 0.6 });
 
 const doc = (await (await fetch('/sample-office.building.json')).json()) as BuildingDoc;
 const building = right.indoor.add(doc);
@@ -56,4 +60,4 @@ for (const [name, viewer] of [['left', left], ['right', right]] as const) {
   viewer.events.on('error', ({ source, error }) => hostEvents.errors.push(`${name} ${source}: ${error.message}`));
 }
 
-Object.assign(window, { left, right, hostEvents, leftFx, rightFx });
+Object.assign(window, { left, right, hostEvents, leftFx, rightFx, rightWeather });

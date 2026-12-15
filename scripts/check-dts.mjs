@@ -1,7 +1,7 @@
 /**
  * Checks that the published declarations (`dist/types/index.d.ts`, after
  * `build:types`) export exactly what the package entry (`src/index.ts`) does,
- * and the same for each sub path entry (`terra-viewer/effects`).
+ * and the same for each sub path entry (`terra-viewer/effects`, `terra-viewer/weather`).
  *
  * `stripInternal` drops any declaration whose leading comment contains the
  * text of the internal tag, even in prose or backticks; a comment above an
@@ -19,6 +19,7 @@ const root = resolve(import.meta.dirname, '..');
 const ENTRIES = [
   ['src/index.ts', 'dist/types/index.d.ts'],
   ['src/effects/index.ts', 'dist/types/effects/index.d.ts'],
+  ['src/weather/index.ts', 'dist/types/weather/index.d.ts'],
 ].map(([s, d]) => [resolve(root, s), resolve(root, d), d]);
 
 const program = ts.createProgram(ENTRIES.flatMap(([s, d]) => [s, d]), {

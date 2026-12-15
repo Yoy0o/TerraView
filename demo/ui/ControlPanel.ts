@@ -19,6 +19,7 @@ import {
   type TilesetSource,
   XYZImageryProvider,
 } from 'terra-viewer';
+import { weatherKit } from 'terra-viewer/weather';
 import { h, section, slider, toggle } from './dom';
 import { describeError } from './errors';
 import { autoRotateLabel } from './NavigationBar';
@@ -362,7 +363,7 @@ export class ControlPanel {
   /** Cloud layer: on / off, coverage, drift speed (state read from the viewer, which URL parameters may have set). */
   private cloudControls(): HTMLElement[] {
     const s = this.settings;
-    const clouds = this.viewer.clouds;
+    const clouds = weatherKit(this.viewer).clouds;
     const o = clouds.getOptions();
     const coverage = slider('云量', { min: 0, max: 1, step: 0.05, value: o.coverage, format: (x) => `${Math.round(x * 100)}%` }, (x) => {
       s.cloudCoverage = x;

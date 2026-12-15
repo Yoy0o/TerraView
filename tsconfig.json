@@ -18,7 +18,8 @@
     "noEmit": true,
     "paths": {
       "terra-viewer": ["./src/index.ts"],
-      "terra-viewer/effects": ["./src/effects/index.ts"]
+      "terra-viewer/effects": ["./src/effects/index.ts"],
+      "terra-viewer/weather": ["./src/weather/index.ts"]
     }
   },
   "include": ["src", "demo", "examples", "tests"]

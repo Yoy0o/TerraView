@@ -6,13 +6,11 @@
  * the load state.
  *
  * The order of the calls in `frame` matters (camera collision before the controller, clip
- * planes before the environment, shadow and cloud maps bound before the scene pass, the pick
+ * planes before the environment, shadow maps and the extensions' maps before the scene pass, the pick
  * buffer after it): change it only on purpose.
  */
 import { Vector3, type PerspectiveCamera, type Scene } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
-import type { CloudLayer } from '../clouds/CloudLayer';
-import type { VolumetricClouds } from '../clouds/VolumetricClouds';
 import type { Ellipsoid } from '../core/Ellipsoid';
 import type { EventEmitter } from '../core/EventEmitter';
 import type { GpuProfile } from '../core/gpuProfile';
@@ -34,7 +32,7 @@ import type { Tiles3DLayer, TilesViewState } from '../tiles3d/Tiles3DLayer';
 import type { GeoJsonLayer } from '../vector/GeoJsonLayer';
 import type { LabelManager } from '../vector/LabelManager';
 import { cameraDirection } from './cameraMath';
-import { cloudFrameRate, drawMode, MAX_IDLE_FRAME_RATE, volumetricCloudFrameRate, type FramePacer } from './framePacing';
+import { drawMode, MAX_IDLE_FRAME_RATE, type FramePacer } from './framePacing';
 import type { GlobeCameraController } from './GlobeCameraController';
 import type { IndoorBackdrop } from './IndoorBackdrop';
 import type { InteractionManager } from './InteractionManager';
@@ -62,8 +60,6 @@ export interface FrameHost {
   readonly pacer: FramePacer;
   readonly globe: Globe;
   readonly controller: GlobeCameraController;
-  readonly clouds: CloudLayer;
-  readonly volumetricClouds: VolumetricClouds;
   readonly indoor: IndoorManager;
   readonly backdrop: IndoorBackdrop;
   readonly localScene: LocalScene;
@@ -84,7 +80,7 @@ export interface FrameHost {
   readonly surface: SurfaceHeightQuery;
   readonly environment: ViewerEnvironment;
   readonly layers: ViewerLayers;
-  /** `viewer.addExtension`: updated after the levels and layers, before drawing. */
+  /** `viewer.addExtension`: updated after the levels and layers; `beforeRender` just before the scene pass. */
   readonly extensions: readonly ViewerExtension[];
   requestRender(): void;
   wake(): void;
@@ -215,7 +211,7 @@ export class FrameLoop {
     return changed;
   }
 
-  /** Frames per second that what still moves on its own needs while quiet: simulated time, effects and extensions, cloud drift. */
+  /** Frames per second that what still moves on its own needs while quiet: simulated time, effects and extensions. */
   private idleFloorRate(): number {
     // Motion started from code since the last frame (flyTo, zoomBy, playAnimation...) shows at once.
     if (this.viewer.state.timeMultiplier !== 0 || this.viewer.controller.inMotion) return MAX_IDLE_FRAME_RATE;
@@ -225,33 +221,7 @@ export class FrameLoop {
       const r = extension.frameRate ?? 0;
       if (Number.isFinite(r) && r > rate) rate = r;
     }
-    if (rate >= MAX_IDLE_FRAME_RATE) return MAX_IDLE_FRAME_RATE;
-    if (this.viewer.clouds.mesh.visible) {
-      const o = this.viewer.clouds.getOptions();
-      rate = Math.max(rate, cloudFrameRate({
-        speedDegPerSec: o.speed,
-        layerRadius: this.viewer.ellipsoid.radii.x + o.height,
-        distance: this.viewer.state.cameraCarto.height - o.height,
-        fovDeg: this.viewer.camera.fov,
-        viewportHeight: this.viewer.container.clientHeight,
-      }));
-    }
-    if (this.viewer.volumetricClouds.visible) {
-      // The wind moves the volumetric clouds (0 m/s: they hold still and the view can be still).
-      const v = this.viewer.clouds.volumetricOptions;
-      rate = Math.max(
-        rate,
-        volumetricCloudFrameRate({
-          windSpeed: v.windSpeed,
-          cameraHeight: this.viewer.state.cameraCarto.height,
-          bottom: v.bottom,
-          top: v.bottom + v.thickness,
-          fovDeg: this.viewer.camera.fov,
-          viewportHeight: this.viewer.container.clientHeight,
-        }),
-      );
-    }
-    return rate;
+    return Math.min(rate, MAX_IDLE_FRAME_RATE);
   }
 
   private frame(time: number): void {
@@ -266,8 +236,6 @@ export class FrameLoop {
     this.updateClipPlanes();
     this.viewer.camera.updateMatrixWorld();
     this.viewer.environment.update();
-    // cameraCarto was refreshed by updateClipPlanes.
-    this.viewer.clouds.update(dt, this.viewer.state.cameraCarto.height);
 
     const t0 = performance.now();
     if (this.viewer.state.showGlobe) this.viewer.globe.update(this.viewer.camera, this.viewer.container.clientHeight);
@@ -290,10 +258,7 @@ export class FrameLoop {
       this.viewer.pickBuffer?.invalidate();
       this.viewer.requestRender();
     }
-    if (this.viewer.localScene.engaged) {
-      this.viewer.clouds.mesh.visible = false;
-      this.viewer.updateBuildingsInRegion();
-    }
+    if (this.viewer.localScene.engaged) this.viewer.updateBuildingsInRegion();
     // Floor expansion and re-grounding move content without changing the draw statistics.
     if (this.viewer.indoor.update(dt)) {
       this.viewer.pickBuffer?.invalidate();
@@ -317,10 +282,10 @@ export class FrameLoop {
     const mode = drawMode(this.viewer.pacer.isStill(now, this.idleFloorRate()), this.viewer.supersampling.enabled, this.viewer.postProcessing.samples, this.viewer.supersampling.samples);
     // The shadow map is drawn again only when its fit moved or the buildings changed.
     if (mode !== 'hold') {
+      // Binds this viewer's sun occlusion map too (an extension's, updated in its `update`).
       this.viewer.shadows.render(this.viewer.indoor.root);
-      // Weather and cloud shadow maps, and this viewer's cloud shadows bound for the receivers.
-      this.viewer.environment.updateVolumetricClouds(dt);
-      this.viewer.volumetricClouds.renderMaps();
+      // Maps the scene reads (the weather kit's cloud weather and shadow maps).
+      for (const extension of this.viewer.extensions) extension.beforeRender?.();
     }
     if (mode === 'live') this.viewer.postProcessing.render();
     else if (mode === 'sample') this.viewer.postProcessing.renderSample();
@@ -414,7 +379,6 @@ export class FrameLoop {
       // Drawn outside the frame loop: this viewer's shared uniforms first (see renderOutsideFrame).
       this.viewer.environment.update();
       this.viewer.shadows.render(this.viewer.indoor.root);
-      this.viewer.volumetricClouds.bind();
       this.viewer.labels.syncCamera(this.viewer.camera);
       this.viewer.marks.refresh();
     }
@@ -433,7 +397,6 @@ export class FrameLoop {
     if (this.viewer.postProcessing.samples > 0 && this.viewer.pacer.changedAt < this.lastDrawAt && this.viewer.postProcessing.present()) return;
     this.viewer.environment.update();
     this.viewer.shadows.render(this.viewer.indoor.root);
-    this.viewer.volumetricClouds.bind();
     this.viewer.labels.syncCamera(this.viewer.camera);
     this.viewer.marks.refresh();
     this.viewer.postProcessing.render();

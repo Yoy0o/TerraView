@@ -5,7 +5,6 @@
  */
 import type { Vector3 } from 'three';
 import type { GlobeOptions, GlobeStats } from '../globe/Globe';
-import type { CloudOptions } from '../clouds/CloudLayer';
 import type { Cartographic } from '../core/Ellipsoid';
 import type { GpuTier } from '../core/gpuProfile';
 import type { LocaleId, ViewerMessageOverrides } from '../core/i18n';
@@ -75,8 +74,6 @@ export interface GeoViewerOptions extends GlobeOptions {
   initialView?: ViewPosition;
   /** View `navigation.home()` returns to (default: `initialView`). */
   homeView?: ViewPosition;
-  /** Cloud layer settings; clouds stay hidden unless `visible: true`. */
-  clouds?: CloudOptions;
   /**
    * Contribution culling of small devices and components (M2.3); off unless
    * `enabled: true`. Change later with `viewer.indoor.culling.configure()`.
@@ -189,7 +186,7 @@ export interface ViewerSnapshot {
   memory: MemoryReport;
   load: LoadState;
   view: Required<ViewPosition>;
-  scene: { lighting: boolean; atmosphere: boolean; showGlobe: boolean; showStars: boolean; clouds: boolean; timeMultiplier: number };
+  scene: { lighting: boolean; atmosphere: boolean; showGlobe: boolean; showStars: boolean; timeMultiplier: number };
   globe: GlobeStats & { shown: boolean };
   tilesets: { id: number; name: string; visible: boolean; active: boolean; pending: number; errorScale: number; memory: TilesMemoryStats }[];
   layers: { vector: number; points: number; markers: MarkerStats };
@@ -318,8 +315,31 @@ export interface SurfacePick {
 }
 
 /**
+ * The environment of the current frame (`viewer.environmentState`), as the viewer computed it
+ * before the extensions run.
+ *
+ * @advanced
+ */
+export interface EnvironmentState {
+  /** Camera height above the ellipsoid, meters. */
+  cameraHeight: number;
+  /** Real sun lighting (`viewer.lighting`); otherwise the studio light. */
+  lighting: boolean;
+  /** Unit vector toward the real sun for `viewer.date` (world, ECEF), also while lighting is off. */
+  readonly sunDirection: Vector3;
+  /** Sunlight at the view (linear RGB, as the sun light of buildings uses it) while lighting is on; null otherwise. */
+  sunColor: readonly [number, number, number] | null;
+  /** Sky light at the view: 9 spherical harmonics coefficients of radiance (linear RGB) while lighting is on; null otherwise. */
+  skyLight: readonly (readonly [number, number, number])[] | null;
+  /** A local scene is engaged (`viewer.localScene`): nothing around the region, no sky to draw clouds against. */
+  localScene: boolean;
+  /** An entered building stands on the studio backdrop (more than half faded in): no sky either. */
+  studioBackdrop: boolean;
+}
+
+/**
  * Code that runs with the viewer's frame loop (`viewer.addExtension`): the `terra-viewer/effects`
- * kit, and host or third-party add-ons built on the public API. The viewer calls `update` once per
+ * and `terra-viewer/weather` kits, and host or third-party add-ons built on the public API. The viewer calls `update` once per
  * updated frame, after the camera, the layers and the levels and before drawing, and asks for
  * `frameRate` on every animation frame to pace a quiet view.
  *
@@ -333,6 +353,14 @@ export interface ViewerExtension {
    * every frame would hold the full rate.
    */
   update?(dt: number): boolean | void;
+  /**
+   * On every drawn frame of the frame loop (live frames and supersampling samples, not frames
+   * that hold a finished still picture), after `update` and the sun shadow map and just before
+   * the scene pass: draw what the scene reads this frame (maps of your own). Not called for
+   * renders outside the loop (screenshots, level transition captures), which redraw the
+   * scene with the maps as they are.
+   */
+  beforeRender?(): void;
   /**
    * Frames per second the extension needs while the view is quiet, read on every animation frame:
    * above 0 the view never becomes still (no supersampling) and runs at least this rate (up to 60);

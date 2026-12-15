@@ -40,8 +40,8 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
-import { aerialScatteringAlong, atmosphereUniforms } from '../atmosphere/AtmosphereNodes';
-import type { TSLNode } from '../core/tsl';
+import { aerialScatteringAlong, atmosphereUniforms } from 'terra-viewer';
+import type { TSLNode } from './tsl';
 import { CLOUD_SCALES, CLOUD_SHADOW_RANGE } from './volumetricCloudMath';
 
 /** Extinction per meter at density 1. */

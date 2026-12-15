@@ -8,7 +8,8 @@
  * - Workers are emitted as separate files next to the entry and referenced with
  *   `new URL(..., import.meta.url)`, which Vite, webpack 5 and Rollup hosts resolve.
  * - The stylesheet is copied as dist/terraview.css (`terra-viewer/style.css`).
- * - Sub path entries are separate files: `terra-viewer/effects` is dist/effects.js. They use the
+ * - Sub path entries are separate files: `terra-viewer/effects` is dist/effects.js, `terra-viewer/weather`
+ *   dist/weather.js (with the cloud noise Worker). They use the
  *   SDK only through its public entry (`import … from 'terra-viewer'`), which stays external
  *   there: a host gets one copy of the viewer, and hosts that do not import them pay nothing.
  */
@@ -18,6 +19,7 @@ import { defineConfig, type Plugin } from 'vite';
 
 const entry = fileURLToPath(new URL('./src/index.ts', import.meta.url));
 const effectsEntry = fileURLToPath(new URL('./src/effects/index.ts', import.meta.url));
+const weatherEntry = fileURLToPath(new URL('./src/weather/index.ts', import.meta.url));
 const styleSheet = fileURLToPath(new URL('./src/style.css', import.meta.url));
 
 /** Emits the hand-written SDK stylesheet unchanged: hosts import it on their own. */
@@ -34,9 +36,10 @@ function sdkStyleSheet(): Plugin {
 export default defineConfig({
   base: './',
   resolve: {
-    // Vitest: tests import the sources; `terra-viewer/effects` first (a plain 'terra-viewer' alias would also rewrite it).
+    // Vitest: tests import the sources; the sub paths first (a plain 'terra-viewer' alias would also rewrite it).
     alias: [
       { find: /^terra-viewer\/effects$/, replacement: effectsEntry },
+      { find: /^terra-viewer\/weather$/, replacement: weatherEntry },
       { find: /^terra-viewer$/, replacement: entry },
     ],
   },
@@ -47,7 +50,7 @@ export default defineConfig({
     sourcemap: true,
     minify: false,
     lib: {
-      entry: { terraview: entry, effects: effectsEntry },
+      entry: { terraview: entry, effects: effectsEntry, weather: weatherEntry },
       formats: ['es'],
       fileName: (_format, name) => `${name}.js`,
     },

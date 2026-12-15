@@ -2,10 +2,12 @@
  * 光照、阴影与云：真实太阳光照（按日期时间）、建筑的日照阴影、云壳与近地的体积云。
  *
  * 默认的"地图模式"显示影像原色；`viewer.lighting = true` 后按 `viewer.date` 计算太阳位置，
- * 有昼夜、晨昏，建筑和设备投下阴影。云层默认不显示，创建时或之后用 `clouds.set` 打开。
+ * 有昼夜、晨昏，建筑和设备投下阴影。云在子路径 `terra-viewer/weather` 里：`weatherKit(viewer).clouds`，
+ * 默认不显示，用 `clouds.set` 打开。
  */
 import 'terra-viewer/style.css';
 import { AWS_TERRARIUM, findImageryPreset, GeoViewer } from 'terra-viewer';
+import { weatherKit } from 'terra-viewer/weather';
 import sampleOffice from '../../docs/examples/sample-office.building.json';
 import { setupExample } from '../shared/ui';
 
@@ -17,10 +19,13 @@ const viewer = await GeoViewer.create({
   terrain: AWS_TERRARIUM,
   // 示例建筑东南方的低空，朝西北看：下午的影子落在楼的东北侧
   initialView: { longitude: 116.3985, latitude: 39.9981, height: 150, heading: 320, pitch: -40 },
-  // 云层默认不显示；体积云在 low 档位默认关，其余档位相机降到约 300 km 以下时出现
-  clouds: { visible: true, coverage: 0.5 },
 });
 ui.attach(viewer);
+
+// 云：天气子路径的 weatherKit（每个 viewer 一个，随 viewer 释放）。云层默认不显示；
+// 体积云在 low 档位默认关，其余档位相机降到约 300 km 以下时出现
+const { clouds } = weatherKit(viewer);
+clouds.set({ visible: true, coverage: 0.5 });
 
 // 一栋示例建筑（docs/examples/sample-office.building.json），用来看阴影；不给高度时自动贴地
 const building = viewer.indoor.add(sampleOffice);
@@ -71,15 +76,15 @@ ui.slider('边缘柔化', { min: 0.5, max: 4, step: 0.25, value: viewer.shadows.
 
 // ---------------------------------------------------------------- 云
 
-const cloudOptions = viewer.clouds.getOptions();
+const cloudOptions = clouds.getOptions();
 ui.section('云');
-ui.toggle('云层', cloudOptions.visible, (on) => viewer.clouds.set({ visible: on }));
-ui.slider('云量', { min: 0, max: 1, step: 0.05, value: cloudOptions.coverage, format: (v) => v.toFixed(2) }, (v) => viewer.clouds.set({ coverage: v }));
-ui.toggle('近地体积云', cloudOptions.volumetric.enabled, (on) => viewer.clouds.set({ volumetric: on }));
-ui.slider('云底高度', { min: 500, max: 4000, step: 100, value: cloudOptions.volumetric.bottom, format: (v) => `${v} m` }, (v) => viewer.clouds.set({ volumetric: { bottom: v } }));
+ui.toggle('云层', cloudOptions.visible, (on) => clouds.set({ visible: on }));
+ui.slider('云量', { min: 0, max: 1, step: 0.05, value: cloudOptions.coverage, format: (v) => v.toFixed(2) }, (v) => clouds.set({ coverage: v }));
+ui.toggle('近地体积云', cloudOptions.volumetric.enabled, (on) => clouds.set({ volumetric: on }));
+ui.slider('云底高度', { min: 500, max: 4000, step: 100, value: cloudOptions.volumetric.bottom, format: (v) => `${v} m` }, (v) => clouds.set({ volumetric: { bottom: v } }));
 ui.slider('风速', { min: 0, max: 30, step: 1, value: cloudOptions.volumetric.windSpeed, format: (v) => `${v} m/s` }, (v) =>
   // 风速 0 时云不动，画面可以静止下来做超采样、停画
-  viewer.clouds.set({ volumetric: { windSpeed: v } }),
+  clouds.set({ volumetric: { windSpeed: v } }),
 );
 
 // ---------------------------------------------------------------- 视角

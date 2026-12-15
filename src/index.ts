@@ -40,6 +40,7 @@ export type {
   SphereFlightOptions,
   SurfacePick,
   TargetView,
+  EnvironmentState,
   ViewerError,
   ViewerErrorSource,
   ViewerEvents,
@@ -202,12 +203,12 @@ export type { PostEffect, PostFrame, PostInputs, PostStage } from './post/PostPi
 // ---------------------------------------------------------------- lighting
 export { SunShadows } from './lighting/SunShadows';
 export type { SunShadowOptions } from './lighting/SunShadows';
+export type { SunOcclusionMap } from './lighting/sunOcclusion';
 
-// ---------------------------------------------------------------- atmosphere
-export { CloudLayer, CLOUD_DEFAULTS } from './clouds/CloudLayer';
-export type { CloudOptions, ResolvedCloudOptions } from './clouds/CloudLayer';
-export { VOLUMETRIC_CLOUD_DEFAULTS } from './clouds/volumetricCloudMath';
-export type { VolumetricCloudOptions } from './clouds/volumetricCloudMath';
+// ---------------------------------------------------------------- atmosphere (clouds: terra-viewer/weather)
+export { aerialScatteringAlong, atmosphereUniforms } from './atmosphere/AtmosphereNodes';
+export type { ScatteringResult } from './atmosphere/AtmosphereNodes';
+export { shIrradiance } from './atmosphere/atmosphereModel';
 
 // ---------------------------------------------------------------- core
 export { Ellipsoid, cartographic } from './core/Ellipsoid';

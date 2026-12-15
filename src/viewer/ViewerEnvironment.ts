@@ -1,15 +1,13 @@
 /**
  * Environment of a viewer for the frame (`GeoViewer` frame loop, and renders outside it): the
  * sun and atmosphere uniforms, stars, the sun and sky lights of buildings and 3D Tiles (from
- * the CPU atmosphere model while lighting is on, M3.5), the input of the sun shadow fit (M3.9)
- * and the frame state of the volumetric clouds.
+ * the CPU atmosphere model while lighting is on, M3.5) and the input of the sun shadow fit (M3.9).
  */
-import { LinearSRGBColorSpace, Matrix4, Vector2, Vector3, type DirectionalLight, type HemisphereLight, type LightProbe, type PerspectiveCamera } from 'three';
+import { LinearSRGBColorSpace, Matrix4, Vector3, type DirectionalLight, type HemisphereLight, type LightProbe, type PerspectiveCamera } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import { AtmosphereLighting, type AtmosphereLight } from '../atmosphere/AtmosphereLighting';
 import { atmosphereUniforms, Z_SCALE } from '../atmosphere/AtmosphereNodes';
 import type { StarField } from '../atmosphere/Stars';
-import type { VolumetricClouds } from '../clouds/VolumetricClouds';
 import type { Ellipsoid } from '../core/Ellipsoid';
 import { DEG2RAD, smoothstep } from '../core/math';
 import { greenwichMeanSiderealTime, sunDirectionECEF } from '../core/SunPosition';
@@ -37,7 +35,6 @@ export interface EnvironmentHost {
   readonly skyLight: HemisphereLight;
   readonly skyProbe: LightProbe;
   readonly shadows: SunShadows;
-  readonly volumetricClouds: VolumetricClouds;
 }
 
 /**
@@ -51,7 +48,6 @@ const _dir = new Vector3();
 const _lightPoint = new Vector3();
 const _shadowOrigin = new Vector3();
 const _shadowUp = new Vector3();
-const _drawingBuffer = new Vector2();
 
 export class ViewerEnvironment {
   /** Sun color and sky light at the view from the CPU atmosphere model (M3.5). */
@@ -123,23 +119,9 @@ export class ViewerEnvironment {
     this.updateShadows(sun);
   }
 
-  /** Visibility, wind and light of the volumetric clouds for this frame (cameraCarto and the environment are current). */
-  updateVolumetricClouds(dt: number): void {
-    const size = this.viewer.renderer.getDrawingBufferSize(_drawingBuffer);
-    const light = this.viewer.state.lighting ? this.atmosphereLight.current : null;
-    this.viewer.volumetricClouds.update({
-      dt,
-      camera: this.viewer.camera,
-      cameraHeight: this.viewer.state.cameraCarto.height,
-      lighting: this.viewer.state.lighting,
-      sun: atmosphereUniforms.lightDirection.value as Vector3,
-      sunColor: light?.sunColor ?? null,
-      sh: light?.sh ?? null,
-      // No sky to draw clouds against: a local scene, or a building on the studio backdrop.
-      suppressed: this.viewer.localScene.engaged || (this.viewer.backdrop.amount.value as number) > 0.5,
-      width: size.x,
-      height: size.y,
-    });
+  /** Sun color and sky light at the view (`viewer.environmentState`), while lighting is on; null otherwise. */
+  get light(): AtmosphereLight | null {
+    return this.viewer.state.lighting ? this.atmosphereLight.current : null;
   }
 
   /**

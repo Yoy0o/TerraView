@@ -44,11 +44,9 @@ import {
   vec2,
   vec3,
 } from 'three/tsl';
-import { atmosphereUniforms } from '../atmosphere/AtmosphereNodes';
-import type { Ellipsoid } from '../core/Ellipsoid';
-import { smoothstep as smoothstepCpu } from '../core/math';
-import type { TSLNode } from '../core/tsl';
-import { normalizeVolumetricOptions, VOLUMETRIC_CLOUD_DEFAULTS, type VolumetricCloudOptions } from './volumetricCloudMath';
+import { atmosphereUniforms, type Ellipsoid } from 'terra-viewer';
+import type { TSLNode } from './tsl';
+import { normalizeVolumetricOptions, smoothstep as smoothstepCpu, VOLUMETRIC_CLOUD_DEFAULTS, type VolumetricCloudOptions } from './volumetricCloudMath';
 
 export interface CloudOptions {
   /** Show the layer (default false: opt-in). */

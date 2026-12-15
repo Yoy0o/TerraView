@@ -47,8 +47,6 @@ const ALLOWED = {
   lighting: ['core', 'atmosphere'],
   // Post-processing pipeline and its effects.
   post: ['core'],
-  // Cloud shell and volumetric clouds (a post effect casting cloud shadows).
-  clouds: ['core', 'atmosphere', 'lighting', 'post'],
   globe: ['core', 'atmosphere', 'lighting', 'region'],
   tiles3d: ['core', 'atmosphere', 'lighting', 'region'],
   vector: ['core', 'globe'],
@@ -59,13 +57,14 @@ const ALLOWED = {
   // Local scene: region walls, dimming, camera bounds over the globe and 3D Tiles.
   local: ['core', 'region', 'post', 'globe', 'tiles3d'],
   // The viewer assembles everything.
-  viewer: ['core', 'atmosphere', 'region', 'lighting', 'post', 'clouds', 'globe', 'tiles3d', 'vector', 'markers', 'splats', 'indoor', 'local'],
-  // Sub path entry `terra-viewer/effects`: the SDK through 'terra-viewer' only.
+  viewer: ['core', 'atmosphere', 'region', 'lighting', 'post', 'globe', 'tiles3d', 'vector', 'markers', 'splats', 'indoor', 'local'],
+  // Sub path entries `terra-viewer/effects` and `terra-viewer/weather`: the SDK through 'terra-viewer' only.
   effects: [],
+  weather: [],
 };
 
 /** Directories that are package entries of their own (`terra-viewer/<name>`), built on the public entry. */
-const SUBPATH_ENTRIES = ['effects'];
+const SUBPATH_ENTRIES = ['effects', 'weather'];
 /** The package name: sub path entries import the SDK by it; inside the SDK it would import the package itself. */
 const PACKAGE_NAME = 'terra-viewer';
 

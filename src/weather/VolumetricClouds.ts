@@ -1,5 +1,5 @@
 /**
- * Volumetric clouds near the ground (`viewer.clouds.volumetric`): a linear-stage post effect
+ * Volumetric clouds near the ground (`weatherKit(viewer).clouds`, its `volumetric` options): a linear-stage post effect
  * that ray-marches a layer of cumulus between two spheres around the camera's local center of
  * curvature, at a reduced resolution, and composes it over the scene with its depth.
  *
@@ -12,7 +12,8 @@
  *    tileable noise, scaled by the cloud shell's own density (`CloudLayer.densityNode`) so the
  *    clouds seen from space are where they are seen from below.
  * 2. Cloud shadows (lighting on): sunlight transmittance through the layer, orthographic along
- *    the sun around the camera, read by every receiver (`lighting/cloudShadows`).
+ *    the sun around the camera, read by every receiver as the viewer's sun occlusion map
+ *    (`viewer.shadows.occlusion`, set by the weather kit).
  * 3. Trace (after the scene pass, a quarter of the history's pixels per frame, 2 × 2
  *    interleaved): march from the camera to the scene depth through the layer, striding over empty
  *    space and stepping by the pixel footprint inside clouds (noise octaves finer than the
@@ -32,8 +33,8 @@
  * Precision: positions are relative to the camera (or the map centers) in meters; noise
  * coordinates of those origins are taken modulo their period in float64 on the CPU, heights use
  * the cancellation-free sphere formulas of `volumetricCloudMath`. Nothing ECEF-sized reaches the
- * GPU. All uniforms belong to this instance (no state shared between viewers) except the cloud
- * shadow receivers', which each viewer binds before it renders.
+ * GPU. All uniforms belong to this instance (no state shared between viewers); the cloud shadows
+ * are the viewer's sun occlusion map, which each viewer binds before it renders.
  */
 import {
   ClampToEdgeWrapping,
@@ -55,12 +56,7 @@ import {
 } from 'three';
 import { texture } from 'three/tsl';
 import { NodeMaterial, QuadMesh, type WebGPURenderer } from 'three/webgpu';
-import { shIrradiance, type Vec3 } from '../atmosphere/atmosphereModel';
-import type { Ellipsoid } from '../core/Ellipsoid';
-import { smoothstep as smoothstepNum } from '../core/math';
-import type { TSLNode } from '../core/tsl';
-import { bindCloudShadows, type CloudShadowBinding } from '../lighting/cloudShadows';
-import type { PostEffect, PostFrame, PostInputs } from '../post/PostPipeline';
+import { shIrradiance, type Ellipsoid, type PostEffect, type PostFrame, type PostInputs, type SunOcclusionMap } from 'terra-viewer';
 import type { CloudLayer } from './CloudLayer';
 import {
   composeNode,
@@ -82,10 +78,14 @@ import {
   historySize,
   localEarthRadius,
   periodicFraction,
+  smoothstep as smoothstepNum,
   stepGrowth,
   volumetricFade,
   weatherExtent,
 } from './volumetricCloudMath';
+import type { TSLNode } from './tsl';
+
+type Vec3 = [number, number, number];
 
 /** Volumetric cloud settings of the GPU tier (`GpuProfile.clouds`). */
 export interface VolumetricCloudQuality {
@@ -108,8 +108,8 @@ export interface VolumetricCloudFrame {
   /** Unit vector toward the sun (world). */
   sun: Vector3;
   /** Sunlight and sky light (SH, radiance) where the view is, while lighting is on. */
-  sunColor: Vec3 | null;
-  sh: readonly Vec3[] | null;
+  sunColor: readonly [number, number, number] | null;
+  sh: readonly (readonly [number, number, number])[] | null;
   /** Nothing to draw clouds over (local scene, studio backdrop). */
   suppressed: boolean;
   /** Drawing buffer size, pixels. */
@@ -271,7 +271,7 @@ export class VolumetricClouds implements PostEffect {
   private frameIndex = 0;
   private historyW = 0;
   private historyH = 0;
-  private readonly shadowBinding: CloudShadowBinding;
+  private readonly shadowBinding: SunOcclusionMap;
   private readonly shadowMatrix = new Matrix4();
   private readonly shadowCenter = new Vector3();
   private readonly shadowUp = new Vector3();
@@ -310,6 +310,14 @@ export class VolumetricClouds implements PostEffect {
     return this.active;
   }
 
+  /**
+   * The cloud shadows as a sun occlusion map: the weather kit sets it as `viewer.shadows.occlusion`
+   * while `wantsShadows`; `update` keeps its fields current, `renderMaps` draws its texture.
+   */
+  get occlusion(): SunOcclusionMap {
+    return this.shadowBinding;
+  }
+
   /** Cloud shadows are wanted by the settings (the sun light then runs the shared shadow node). */
   get wantsShadows(): boolean {
     const o = this.clouds.volumetricOptions;
@@ -337,6 +345,7 @@ export class VolumetricClouds implements PostEffect {
     if (this.visibility > 0.002 && !this.noiseRequested) this.loadNoise();
     if (!this.active) {
       this.shadowStrength = 0;
+      this.shadowBinding.strength = 0;
       // Back from space later: the drift meanwhile is not wind of one frame.
       this.lastDrift = null;
       return;
@@ -412,17 +421,12 @@ export class VolumetricClouds implements PostEffect {
     const sunUp = this.up.dot(f.sun);
     this.shadowStrength = f.lighting && o.shadows ? 0.9 * this.visibility * smoothstepNum(0.01, 0.12, sunUp) : 0;
     if (this.shadowStrength > 0) this.updateShadowFrame(carto.longitude, carto.latitude, radius, f.sun, bottom, top);
+    this.shadowBinding.strength = this.shadowStrength;
   }
 
-  /**
-   * GPU work before the scene pass: the weather map when it moved, the cloud shadow map, and
-   * the binding of the shadow receivers (shared by the viewers on the page).
-   */
+  /** GPU work before the scene pass: the weather map when it moved, and the cloud shadow map. */
   renderMaps(): void {
-    if (!this.active || !this.traceQuad) {
-      bindCloudShadows(null);
-      return;
-    }
+    if (!this.active || !this.traceQuad) return;
     const r = this.renderer;
     const prevTarget = r.getRenderTarget();
     const prevMRT = r.getMRT();
@@ -442,13 +446,6 @@ export class VolumetricClouds implements PostEffect {
       r.setRenderTarget(prevTarget);
       r.setMRT(prevMRT);
     }
-    this.bind();
-  }
-
-  /** Binds this viewer's cloud shadows to the shared receivers (before a render outside the frame loop too). */
-  bind(): void {
-    this.shadowBinding.strength = this.active ? this.shadowStrength : 0;
-    bindCloudShadows(this.shadowBinding.strength > 0 ? this.shadowBinding : null);
   }
 
   prepare(frame: PostFrame): void {
@@ -529,7 +526,8 @@ export class VolumetricClouds implements PostEffect {
     for (const q of [this.traceQuad, this.resolveQuad, this.bakeQuad, this.shadowQuad]) (q?.material as NodeMaterial | undefined)?.dispose();
     this.noise?.dispose();
     this.noise = null;
-    if (this.shadowStrength > 0) bindCloudShadows(null);
+    this.shadowStrength = 0;
+    this.shadowBinding.strength = 0;
   }
 
   // ---------------------------------------------------------------------------
